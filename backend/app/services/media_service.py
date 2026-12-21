@@ -222,6 +222,13 @@ def get_media(db: Session, media_id: int) -> Media:
     return media
 
 
+def get_media_by_filename(db: Session, *, kind: MediaKind, filename: str) -> Media | None:
+    """Найти запись медиафайла по пути относительно корня вида."""
+
+    statement = select(Media).where(Media.kind == kind, Media.filename == filename)
+    return db.scalar(statement)
+
+
 def get_media_file(
     db: Session,
     settings: Settings,

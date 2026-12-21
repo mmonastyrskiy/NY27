@@ -18,6 +18,7 @@
 ├── backend/
 │   ├── app/
 │   │   ├── api/            # роутеры /api/v1, зависимости FastAPI
+│   │   ├── contests/       # JSON-манифесты конкурсов (ti-cozel.json)
 │   │   ├── core/           # настройки и обработка ошибок
 │   │   ├── db/             # Base, движок SQLAlchemy, фабрика сессий
 │   │   ├── models/         # ORM-модель Media → таблица media
@@ -155,7 +156,8 @@ npm run build
 | Маршрут | Назначение |
 | --- | --- |
 | `/` | Редирект на `/contests` |
-| `/contests` | Главная витрина зимних конкурсов (заготовка сезона, тема «Год Козы 2027») |
+| `/contests` | Главная витрина конкурсов сезона: карточка первого конкурса |
+| `/contests/ti-cozel` | Конкурс «Ти – козел. Крылатые фразы»: 11 заданий, проверка ответов |
 | `/media` | Медиатека: существующие загрузка и лента медиафайлов через API |
 
 Боковое меню содержит два пункта — «Медиатека» и «Конкурсы». На десктопе оно
@@ -177,6 +179,9 @@ npm run build
 | `GET` | `/api/v1/media` | Список от новых к старым; параметры `kind=photo\|video`, `folder`, `limit` (1–200), `offset` |
 | `GET` | `/api/v1/media/{id}` | Метаданные медиафайла |
 | `GET` | `/api/v1/media/{kind}/{filename}` | Содержимое файла (`inline`) с сохранённым MIME-типом; `filename` может содержать путь папки (`contest1/photo.jpg`) |
+| `GET` | `/api/v1/contests` | Список конкурсов: `slug`, `title`, `subtitle`, `question_count`, `status` (`open` / `soon`) |
+| `GET` | `/api/v1/contests/{slug}/questions` | Задания открытого конкурса: `id`, `position`, `image` (метаданные медиафайла); ответов нет |
+| `POST` | `/api/v1/contests/{slug}/answers` | Проверка ответа: тело `{"question_id": "q04", "answer": "..."}` |
 
 Фото: `jpg`, `jpeg`, `png`, `gif`, `webp` с MIME-типами `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
 Видео: `mp4`, `webm`, `mov`, `avi`, `mkv` с MIME-типами `video/mp4`, `video/webm`, `video/quicktime`, `video/x-msvideo`, `video/x-matroska`.
@@ -199,6 +204,50 @@ curl 'http://localhost:8000/api/v1/media?kind=photo&folder=contest1'
 curl -F "file=@photo.jpg;type=image/jpeg" http://localhost:8000/api/v1/upload/photo
 ```
 
+### Конкурсы
+
+Конкурсы описаны JSON-манифестами в `backend/app/contests/` (каталог можно
+переопределить переменной `CONTESTS_DIR`). Первый конкурс — `ti-cozel`:
+
+- манифест `backend/app/contests/ti-cozel.json` содержит `slug`, `title`,
+  `subtitle`, `photo_folder`, плановое `question_count` и список `questions`
+  (`id`, `file`, `answer`, необязательные `accepted`);
+- картинки лежат в `backend/photo/ti-cozel/` (путь берётся из `photo_folder`)
+  с нейтральными именами `1.jpg` … `11.jpg`; их регистрирует существующая
+  синхронизация медиатеки при старте бэкенда, поэтому после добавления файлов
+  перезапустите бэкенд;
+- `question_count` — плановое число заданий (11). `status: open` выставляется,
+  только когда в манифесте есть все 11 вопросов и в медиатеке найдены все их
+  картинки; иначе `status: soon`, а `GET .../questions` и `POST .../answers`
+  отвечают `409` с кодом `contest_not_ready`.
+
+На данный момент согласованы 9 вопросов из 11 (фразы для заданий 10–11
+заказчик пришлёт дополнительно), поэтому конкурс находится в статусе `soon`.
+Сейчас на чистом клоне нет и самих картинок — это тоже штатный `soon`.
+
+`GET /api/v1/contests/{slug}/questions` возвращает только публичные метаданные
+картинок из `MediaRead` (как `/api/v1/media`); поля `answer`/`accepted` в
+публичных ответах отсутствуют. Правильная формулировка приходит только в
+успешном `POST /api/v1/contests/{slug}/answers`:
+
+```json
+{ "question_id": "q04", "correct": true, "answer": "нафига козе баян" }
+```
+
+Неверный ответ — `{"question_id": "q04", "correct": false}` (поле `answer`
+не передаётся). Проверка stateless: прогресс и попытки не хранятся на сервере.
+Перед сравнением ответ нормализуется: `trim`, нижний регистр, `ё → е`, знаки
+пунктуации заменяются пробелом, повторные пробелы сжимаются; затем точное
+сравнение с нормализованными `answer` и `accepted`. Пустой (в том числе из одних
+пробелов) ответ — `422`; неизвестный конкурс — `404` с кодом `contest_not_found`,
+неизвестный вопрос — `404` с кодом `question_not_found`.
+
+Прогресс конкурса хранится только в браузере под ключом
+`ny27:ti-cozel:progress` в виде `{"version": 1, "solved": {"q01": "…"}}`;
+чужие id из сохранённого прогресса игнорируются. На странице
+`/contests/ti-cozel` доступны поля ответа, кнопка «Проверить», прогресс
+«Отгадано X из 11», поздравление при 11/11 и сброс прогресса с подтверждением.
+
 ## Переменные окружения
 
 ### `backend/.env`
@@ -209,6 +258,8 @@ UPLOAD_VIDEO_DIR=./video
 UPLOAD_PHOTO_DIR=./photo
 MAX_UPLOAD_SIZE_MB=100
 CORS_ORIGINS=http://localhost:3000
+# Необязательно: каталог JSON-манифестов конкурсов (по умолчанию app/contests)
+# CONTESTS_DIR=./app/contests
 ```
 
 ### `frontend/.env.local`
@@ -227,4 +278,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 Library (jsdom) и проверяют навигацию и активный пункт меню, сворачивание и
 сохранение состояния сайдбара, мобильный drawer (оверлей, Escape, закрытие по
 пункту меню), ограничения и движение снежинок, статичный кадр при
-`prefers-reduced-motion`, а также страницы «Конкурсы» и «Медиатека».
+`prefers-reduced-motion`, страницы «Конкурсы», «Медиатека» и конкурс
+«Ти – козел. Крылатые фразы» (проверка ответов, состояния, прогресс в
+`localStorage`, сброс, поздравление), а также отсутствие правильных ответов в
+исходниках фронтенда.

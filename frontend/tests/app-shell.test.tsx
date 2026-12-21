@@ -59,6 +59,17 @@ describe("Боковое меню и оболочка приложения", () 
     expect(screen.getByRole("link", { name: "Конкурсы" })).not.toHaveAttribute("aria-current");
   });
 
+  it("оставляет активным пункт «Конкурсы» на странице конкурса", () => {
+    navigation.pathname = "/contests/ti-cozel";
+    renderShell();
+
+    expect(screen.getByRole("link", { name: "Конкурсы" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Медиатека" })).not.toHaveAttribute("aria-current");
+  });
+
   it("сворачивается, показывает тултипы и сохраняет состояние в localStorage", async () => {
     const user = userEvent.setup();
     renderShell();

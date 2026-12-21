@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  ApiError,
+  fetchContestQuestions,
+  fetchContests,
+  submitContestAnswer,
+} from "@/lib/api";
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("API конкурсов", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("запрашивает список конкурсов без кеша", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchContests()).resolves.toEqual([]);
+
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8000/api/v1/contests", {
+      cache: "no-store",
+    });
+  });
+
+  it("кодирует slug и запрашивает задания конкурса", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchContestQuestions("ti cozel")).resolves.toEqual([]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/contests/ti%20cozel/questions",
+      { cache: "no-store" },
+    );
+  });
+
+  it("отправляет ответ методом POST в JSON и возвращает результат", async () => {
+    const result = { question_id: "q04", correct: true, answer: "нафига козе баян" };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      submitContestAnswer("ti-cozel", "q04", "Нафига козе баян"),
+    ).resolves.toEqual(result);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/contests/ti-cozel/answers",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question_id: "q04", answer: "Нафига козе баян" }),
+      },
+    );
+  });
+
+  it("превращает 409 contest_not_ready в ApiError с кодом", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ detail: "Конкурс ещё не готов", code: "contest_not_ready" }, 409),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchContestQuestions("ti-cozel")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 409,
+      code: "contest_not_ready",
+      message: "Конкурс ещё не готов",
+    });
+    await expect(fetchContestQuestions("ti-cozel")).rejects.toBeInstanceOf(ApiError);
+  });
+});
