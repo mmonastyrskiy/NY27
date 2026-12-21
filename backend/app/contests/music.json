@@ -1,0 +1,27 @@
+{
+  "slug": "music",
+  "number": 3,
+  "format": "music",
+  "title": "Угадай МЕЕЕ-лодию",
+  "subtitle": "Угадать песню по мелодии (16шт)",
+  "music_folder": "meee-lodiya",
+  "question_count": 16,
+  "questions": [
+    { "id": "q01", "file": "1.mp3", "answer": "Merry Christmas", "accepted": ["Merry Chrismas"] },
+    { "id": "q02", "file": "2.mp3", "answer": "Новогодняя" },
+    { "id": "q03", "file": "3.mp3", "answer": "Это будет самый лучший год" },
+    { "id": "q04", "file": "4.mp3", "answer": "Белая зима" },
+    { "id": "q05", "file": "5.mp3", "answer": "Новогодняя" },
+    { "id": "q06", "file": "6.mp3", "answer": "Новогодние игрушки" },
+    { "id": "q07", "file": "7.mp3", "answer": "Новогодняя" },
+    { "id": "q08", "file": "8.mp3", "answer": "Зимняя вишня" },
+    { "id": "q09", "file": "9.mp3", "answer": "Три белых коня" },
+    { "id": "q10", "file": "10.mp3", "answer": "Песня Деда Мороза и Снегурочки", "accepted": ["Песенка Деда Мороза и Снегурочки", "Расскажи, Снегурочка, где была"] },
+    { "id": "q11", "file": "11.mp3", "answer": "Кабы не было зимы" },
+    { "id": "q12", "file": "12.mp3", "answer": "Снег идет" },
+    { "id": "q13", "file": "13.mp3", "answer": "Опять метель" },
+    { "id": "q14", "file": "14.mp3", "answer": "Песня о снежинке", "accepted": ["Песенка о снежинке", "Снежинка"] },
+    { "id": "q15", "file": "15.mp3", "answer": "Новогодняя ночь" },
+    { "id": "q16", "file": "16.mp3", "answer": "У леса на опушке… «Зима»", "accepted": ["У леса на опушке", "Зима"] }
+  ]
+}

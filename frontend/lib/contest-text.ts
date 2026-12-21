@@ -45,9 +45,32 @@ export function riddlesCountLabel(count: number): string {
   return `${count} ${riddlesWord(count)} с эмодзи`;
 }
 
+export function songsWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return "песня";
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return "песни";
+  }
+  return "песен";
+}
+
+/** «16 песен» — счётчик заданий музыкального конкурса. */
+export function songsCountLabel(count: number): string {
+  return `${count} ${songsWord(count)}`;
+}
+
 /** Счётчик заданий по формату конкурса. */
 export function tasksCountLabel(count: number, format: ContestFormat): string {
-  return format === "emoji" ? riddlesCountLabel(count) : picturesCountLabel(count);
+  if (format === "emoji") {
+    return riddlesCountLabel(count);
+  }
+  if (format === "music") {
+    return songsCountLabel(count);
+  }
+  return picturesCountLabel(count);
 }
 
 export function contestsWord(count: number): string {

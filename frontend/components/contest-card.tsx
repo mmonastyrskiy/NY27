@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { GoatEmblem } from "@/components/goat-emblem";
-import { ArrowRightIcon, SnowflakeIcon } from "@/components/icons";
+import { ArrowRightIcon, MusicNoteIcon, SnowflakeIcon } from "@/components/icons";
 import type { ContestSummary } from "@/lib/api";
 import {
   contestDisplaySubtitle,
@@ -19,21 +19,34 @@ export function ContestCard({ contest }: ContestCardProps) {
   const subtitle = contestDisplaySubtitle(contest.subtitle);
   const isOpen = contest.status === "open";
   const isEmoji = contest.format === "emoji";
+  const isMusic = contest.format === "music";
+  const itemModifier = isEmoji
+    ? " season-contests__item--emoji"
+    : isMusic
+      ? " season-contests__item--music"
+      : "";
+  const cardModifier = isEmoji
+    ? " season-contest-card--emoji"
+    : isMusic
+      ? " season-contest-card--music"
+      : "";
 
   return (
-    <li
-      className={`season-contests__item${
-        isEmoji ? " season-contests__item--emoji" : ""
-      }`}
-    >
+    <li className={`season-contests__item${itemModifier}`}>
       <Link
         href={`/contests/${contest.slug}`}
-        className={`season-contest-card${isEmoji ? " season-contest-card--emoji" : ""}`}
+        className={`season-contest-card${cardModifier}`}
         aria-label={`Открыть конкурс «${title}»`}
       >
         <span className="season-contest-card__glow" aria-hidden="true" />
         <span className="season-contest-card__art" aria-hidden="true">
-          {isEmoji ? (
+          {isMusic ? (
+            <span className="season-contest-card__vinyl">
+              <span className="season-contest-card__vinyl-label">
+                <MusicNoteIcon width={34} height={34} />
+              </span>
+            </span>
+          ) : contest.format === "emoji" ? (
             <span className="season-contest-card__emoji">🎬</span>
           ) : (
             <GoatEmblem className="season-contest-card__goat" />

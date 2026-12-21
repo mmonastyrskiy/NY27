@@ -1,15 +1,18 @@
 import json
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.main import create_app
+from app.models.media import Media
 from app.schemas.contest import ContestManifest, ContestQuestion, ContestSummary
-from app.services.contest_service import normalize_answer
+from app.services.contest_service import load_manifests, normalize_answer
 
 PHOTO_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF-ny27-contest"
 
@@ -76,6 +79,37 @@ EMOJI_HINTS = [
 
 EMOJI_TITLE = "Новогоднее кино по смайликам"
 EMOJI_SUBTITLE = "Угадать по смайликам название новогоднего кино или мультфильмов (17шт)"
+
+MUSIC_ANSWERS = [
+    "Merry Christmas",
+    "Новогодняя",
+    "Это будет самый лучший год",
+    "Белая зима",
+    "Новогодняя",
+    "Новогодние игрушки",
+    "Новогодняя",
+    "Зимняя вишня",
+    "Три белых коня",
+    "Песня Деда Мороза и Снегурочки",
+    "Кабы не было зимы",
+    "Снег идет",
+    "Опять метель",
+    "Песня о снежинке",
+    "Новогодняя ночь",
+    "У леса на опушке… «Зима»",
+]
+
+MUSIC_ACCEPTED: dict[int, list[str]] = {
+    1: ["Merry Chrismas"],
+    10: ["Песенка Деда Мороза и Снегурочки", "Расскажи, Снегурочка, где была"],
+    14: ["Песенка о снежинке", "Снежинка"],
+    16: ["У леса на опушке", "Зима"],
+}
+
+MUSIC_TITLE = "Угадай МЕЕЕ-лодию"
+MUSIC_SUBTITLE = "Угадать песню по мелодии (16шт)"
+MUSIC_FOLDER = "meee-lodiya"
+TRACK_BYTES = b"ID3-ny27-neutral-track"
 
 
 def _questions(
@@ -177,6 +211,92 @@ def _write_images(settings: Settings, numbers: range | list[int]) -> None:
         (folder / f"{number}.jpg").write_bytes(PHOTO_BYTES)
 
 
+def _music_questions(count: int = 16) -> list[dict[str, object]]:
+    result: list[dict[str, object]] = []
+    for number in range(1, count + 1):
+        question: dict[str, object] = {
+            "id": f"q{number:02d}",
+            "file": f"{number}.mp3",
+            "answer": MUSIC_ANSWERS[number - 1],
+        }
+        if number in MUSIC_ACCEPTED:
+            question["accepted"] = MUSIC_ACCEPTED[number]
+        result.append(question)
+    return result
+
+
+def _music_payload(
+    questions: list[dict[str, object]] | None = None,
+    *,
+    number: int = 3,
+    question_count: int | None = 16,
+    music_folder: str | None = MUSIC_FOLDER,
+) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "slug": "music",
+        "number": number,
+        "format": "music",
+        "title": MUSIC_TITLE,
+        "subtitle": MUSIC_SUBTITLE,
+        "questions": _music_questions() if questions is None else questions,
+    }
+    if question_count is not None:
+        payload["question_count"] = question_count
+    if music_folder is not None:
+        payload["music_folder"] = music_folder
+    return payload
+
+
+def _write_music_manifest(
+    settings: Settings,
+    *,
+    questions: list[dict[str, object]] | None = None,
+    question_count: int | None = 16,
+    number: int = 3,
+    music_folder: str | None = MUSIC_FOLDER,
+) -> None:
+    payload = _music_payload(
+        questions,
+        number=number,
+        question_count=question_count,
+        music_folder=music_folder,
+    )
+    settings.contests_dir.mkdir(parents=True, exist_ok=True)
+    (settings.contests_dir / "music.json").write_text(
+        json.dumps(payload, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def _write_tracks(
+    settings: Settings,
+    numbers: range | list[int],
+    *,
+    folder: str = MUSIC_FOLDER,
+) -> None:
+    directory = settings.upload_music_dir / folder if folder else settings.upload_music_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    for number in numbers:
+        (directory / f"{number}.mp3").write_bytes(TRACK_BYTES)
+
+
+def _insert_photo_media(app: FastAPI, filename: str) -> None:
+    folder, _, original_name = filename.rpartition("/")
+    with app.state.session_factory() as session:
+        session.add(
+            Media(
+                filename=filename,
+                folder=folder,
+                original_name=original_name,
+                mime_type="image/jpeg",
+                size=len(TRACK_BYTES),
+                kind="photo",
+                created_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+
+
 def test_contest_is_soon_until_all_questions_are_in_manifest(settings: Settings) -> None:
     # Картинки есть под все 11 заданий, но согласованы только 9 вопросов.
     _write_manifest(settings, questions=_questions(9), question_count=11)
@@ -189,7 +309,7 @@ def test_contest_is_soon_until_all_questions_are_in_manifest(settings: Settings)
             item.slug: item
             for item in (ContestSummary.model_validate(entry) for entry in response.json())
         }
-        assert list(summaries) == ["ti-cozel", "emoji"]
+        assert list(summaries) == ["ti-cozel", "emoji", "music"]
         summary = summaries["ti-cozel"]
         assert summary.slug == "ti-cozel"
         assert summary.number == 1
@@ -384,7 +504,7 @@ def test_broken_manifest_does_not_break_contest_listing(settings: Settings) -> N
     with TestClient(create_app(settings)) as client:
         response = client.get("/api/v1/contests")
         assert response.status_code == 200
-        assert [item["slug"] for item in response.json()] == ["ti-cozel", "emoji"]
+        assert [item["slug"] for item in response.json()] == ["ti-cozel", "emoji", "music"]
 
 
 def test_repository_manifest_has_nine_filled_questions() -> None:
@@ -427,7 +547,7 @@ def test_repository_contest_is_soon_until_images_are_registered(client: TestClie
         item.slug: item
         for item in (ContestSummary.model_validate(entry) for entry in response.json())
     }
-    assert list(summaries) == ["ti-cozel", "emoji"]
+    assert list(summaries) == ["ti-cozel", "emoji", "music"]
     summary = summaries["ti-cozel"]
     assert summary.slug == "ti-cozel"
     assert summary.number == 1
@@ -624,21 +744,27 @@ def test_manifest_validation_rejects_wrong_format_mix() -> None:
         ContestManifest.model_validate(_image_payload(without_file))
 
 
-def test_contest_list_contains_both_contests_sorted_by_number(client: TestClient) -> None:
+def test_contest_list_contains_three_contests_sorted_by_number(client: TestClient) -> None:
     response = client.get("/api/v1/contests")
 
     assert response.status_code == 200
     payload = response.json()
-    assert [item["slug"] for item in payload] == ["ti-cozel", "emoji"]
+    assert [item["slug"] for item in payload] == ["ti-cozel", "emoji", "music"]
     assert [(item["number"], item["format"]) for item in payload] == [
         (1, "image"),
         (2, "emoji"),
+        (3, "music"),
     ]
-    assert len({item["number"] for item in payload}) == 2
+    assert len({item["number"] for item in payload}) == 3
     emoji_summary = payload[1]
     assert emoji_summary["title"] == EMOJI_TITLE
     assert emoji_summary["subtitle"] == EMOJI_SUBTITLE
     assert emoji_summary["question_count"] == 17
+    music_summary = payload[2]
+    assert music_summary["title"] == "Угадай МЕЕЕ-лодию"
+    assert music_summary["subtitle"] == "Угадать песню по мелодии (16шт)"
+    assert music_summary["question_count"] == 16
+    assert music_summary["status"] == "soon"
 
 
 def test_contest_list_sort_is_independent_of_file_names(settings: Settings) -> None:
@@ -650,8 +776,8 @@ def test_contest_list_sort_is_independent_of_file_names(settings: Settings) -> N
     with TestClient(create_app(settings)) as client:
         payload = client.get("/api/v1/contests").json()
 
-    assert [item["slug"] for item in payload] == ["emoji", "ti-cozel"]
-    assert [item["number"] for item in payload] == [1, 2]
+    assert [item["slug"] for item in payload] == ["emoji", "ti-cozel", "music"]
+    assert [item["number"] for item in payload] == [1, 2, 3]
 
 
 def test_manifest_with_duplicate_number_is_skipped(settings: Settings) -> None:
@@ -662,7 +788,7 @@ def test_manifest_with_duplicate_number_is_skipped(settings: Settings) -> None:
     with TestClient(create_app(settings)) as client:
         response = client.get("/api/v1/contests")
         assert response.status_code == 200
-        assert [item["slug"] for item in response.json()] == ["emoji"]
+        assert [item["slug"] for item in response.json()] == ["emoji", "music"]
 
 
 def test_open_emoji_contest_returns_questions_without_media(settings: Settings) -> None:
@@ -917,3 +1043,455 @@ def test_repository_emoji_contest_is_open_without_media(
     assert accepted_response.status_code == 200
     assert accepted_response.json()["correct"] is True
     assert accepted_response.json()["answer"] == "Гарри Поттер"
+
+
+def test_music_manifest_is_valid_without_photo_folder_and_emoji() -> None:
+    manifest = ContestManifest.model_validate(_music_payload())
+
+    assert manifest.slug == "music"
+    assert manifest.number == 3
+    assert manifest.format == "music"
+    assert manifest.title == MUSIC_TITLE
+    assert manifest.subtitle == MUSIC_SUBTITLE
+    assert manifest.music_folder == MUSIC_FOLDER
+    assert manifest.photo_folder is None
+    assert manifest.question_count == 16
+    assert len(manifest.questions) == 16
+    assert all(question.file for question in manifest.questions)
+    assert all(question.answer for question in manifest.questions)
+    assert all("emoji" not in question.model_fields_set for question in manifest.questions)
+
+    root_manifest = ContestManifest.model_validate(_music_payload(music_folder=""))
+    assert root_manifest.music_folder == ""
+
+    payload_without_folder = _music_payload()
+    del payload_without_folder["music_folder"]
+    manifest_without_folder = ContestManifest.model_validate(payload_without_folder)
+    assert manifest_without_folder.music_folder is None
+
+
+def test_manifest_validation_rejects_mixed_music_fields() -> None:
+    with_photo_folder = _music_payload()
+    with_photo_folder["photo_folder"] = "music"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(with_photo_folder)
+
+    with_null_photo_folder = _music_payload()
+    with_null_photo_folder["photo_folder"] = None
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(with_null_photo_folder)
+
+    questions_with_emoji = _music_questions()
+    questions_with_emoji[0]["emoji"] = "🎵"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_music_payload(questions_with_emoji))
+
+    for payload in (_image_payload(), _emoji_payload()):
+        payload["music_folder"] = ""
+        with pytest.raises(ValidationError):
+            ContestManifest.model_validate(payload)
+
+    with_null_music_folder = _image_payload()
+    with_null_music_folder["music_folder"] = None
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(with_null_music_folder)
+
+    unknown_format = _music_payload()
+    unknown_format["format"] = "video"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(unknown_format)
+
+
+def test_music_manifest_requires_unique_non_empty_question_files() -> None:
+    missing_file = _music_questions()
+    del missing_file[0]["file"]
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_music_payload(missing_file))
+
+    blank_file = _music_questions()
+    blank_file[0]["file"] = "   "
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_music_payload(blank_file))
+
+    duplicate_files = _music_questions()
+    duplicate_files[1]["file"] = duplicate_files[0]["file"]
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_music_payload(duplicate_files))
+
+
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "/1.mp3",
+        "../1.mp3",
+        "a/../1.mp3",
+        "a//1.mp3",
+        "a/./1.mp3",
+        "a\\..\\1.mp3",
+    ],
+)
+def test_music_manifest_rejects_unsafe_question_file_paths(bad_path: str) -> None:
+    questions = _music_questions()
+    questions[0]["file"] = bad_path
+
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_music_payload(questions))
+
+
+@pytest.mark.parametrize(
+    "bad_folder",
+    ["../tracks", "tracks/../songs", "tracks//songs", "tracks/./songs"],
+)
+def test_music_manifest_rejects_unsafe_music_folder(bad_folder: str) -> None:
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_music_payload(music_folder=bad_folder))
+
+
+def test_repository_image_and_emoji_manifests_remain_valid() -> None:
+    contests_dir = Path(__file__).resolve().parents[2] / "app" / "contests"
+    image_payload = json.loads((contests_dir / "ti-cozel.json").read_text(encoding="utf-8"))
+    emoji_payload = json.loads((contests_dir / "emoji.json").read_text(encoding="utf-8"))
+
+    image_manifest = ContestManifest.model_validate(image_payload)
+    emoji_manifest = ContestManifest.model_validate(emoji_payload)
+
+    assert image_manifest.format == "image"
+    assert image_manifest.photo_folder == "ti-cozel"
+    assert image_manifest.music_folder is None
+    assert emoji_manifest.format == "emoji"
+    assert emoji_manifest.photo_folder is None
+    assert emoji_manifest.music_folder is None
+
+
+def test_load_manifests_normalizes_music_folder_and_skips_invalid(
+    settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _write_music_manifest(settings, music_folder="/meee-lodiya/")
+    manifests = load_manifests(settings.contests_dir)
+    assert manifests["music"].music_folder == MUSIC_FOLDER
+
+    _write_music_manifest(settings, music_folder="../tracks")
+    with caplog.at_level("WARNING"):
+        skipped = load_manifests(settings.contests_dir)
+    assert "music" not in skipped
+    assert any("music.json" in record.getMessage() for record in caplog.records)
+
+
+def test_music_contest_is_soon_until_all_tracks_are_registered(settings: Settings) -> None:
+    _write_music_manifest(settings)
+
+    with TestClient(create_app(settings)) as client:
+        summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "music"
+        )
+        assert summary.slug == "music"
+        assert summary.number == 3
+        assert summary.format == "music"
+        assert summary.question_count == 16
+        assert summary.status == "soon"
+
+        questions_response = client.get("/api/v1/contests/music/questions")
+        assert questions_response.status_code == 409
+        assert questions_response.json()["code"] == "contest_not_ready"
+        assert questions_response.json()["detail"]
+
+        answer_response = client.post(
+            "/api/v1/contests/music/answers",
+            json={"question_id": "q01", "answer": MUSIC_ANSWERS[0]},
+        )
+        assert answer_response.status_code == 409
+        assert answer_response.json()["code"] == "contest_not_ready"
+
+    _write_tracks(settings, range(1, 16))
+    with TestClient(create_app(settings)) as client:
+        summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "music"
+        )
+        assert summary.status == "soon"
+
+    _write_tracks(settings, [16])
+    with TestClient(create_app(settings)) as client:
+        summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "music"
+        )
+        assert summary.status == "open"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    ["blank_answer", "whitespace_answer", "punctuation_answer", "missing_question"],
+)
+def test_music_contest_stays_soon_when_manifest_is_incomplete(
+    settings: Settings,
+    mutate: str,
+) -> None:
+    questions = _music_questions()
+    if mutate == "blank_answer":
+        questions[3]["answer"] = ""
+    elif mutate == "whitespace_answer":
+        questions[3]["answer"] = "   "
+    elif mutate == "punctuation_answer":
+        questions[3]["answer"] = "!!!"
+    else:
+        questions = questions[:15]
+    _write_music_manifest(settings, questions=questions)
+    _write_tracks(settings, range(1, 17))
+
+    with TestClient(create_app(settings)) as client:
+        summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "music"
+        )
+        assert summary.status == "soon"
+        assert summary.question_count == 16
+        assert client.get("/api/v1/contests/music/questions").status_code == 409
+
+
+def test_music_contest_stays_soon_when_file_has_photo_kind(settings: Settings) -> None:
+    _write_music_manifest(settings)
+    _write_tracks(settings, range(2, 17))
+
+    app = create_app(settings)
+    with TestClient(app) as client:
+        _insert_photo_media(app, f"{MUSIC_FOLDER}/1.mp3")
+
+        summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "music"
+        )
+        assert summary.status == "soon"
+        assert client.get("/api/v1/contests/music/questions").status_code == 409
+
+
+def test_open_music_contest_questions_expose_audio_without_answers(settings: Settings) -> None:
+    _write_music_manifest(settings)
+    _write_tracks(settings, range(1, 17))
+
+    with TestClient(create_app(settings)) as client:
+        list_response = client.get("/api/v1/contests")
+        assert list_response.status_code == 200
+        summaries = list_response.json()
+        assert [item["slug"] for item in summaries] == ["ti-cozel", "emoji", "music"]
+        music_summary = ContestSummary.model_validate(summaries[2])
+        assert music_summary.slug == "music"
+        assert music_summary.number == 3
+        assert music_summary.format == "music"
+        assert music_summary.title == MUSIC_TITLE
+        assert music_summary.subtitle == MUSIC_SUBTITLE
+        assert music_summary.question_count == 16
+        assert music_summary.status == "open"
+
+        response = client.get("/api/v1/contests/music/questions")
+        assert response.status_code == 200
+        payload = response.json()
+        assert len(payload) == 16
+        assert [item["id"] for item in payload] == [f"q{number:02d}" for number in range(1, 17)]
+        assert [item["position"] for item in payload] == list(range(1, 17))
+
+        expected_audio_keys = {
+            "id",
+            "filename",
+            "folder",
+            "original_name",
+            "mime_type",
+            "size",
+            "kind",
+            "created_at",
+        }
+        for position, item in enumerate(payload, start=1):
+            assert set(item) == {"id", "position", "audio"}
+            audio = item["audio"]
+            assert set(audio) == expected_audio_keys
+            assert audio["filename"] == f"{MUSIC_FOLDER}/{position}.mp3"
+            assert audio["folder"] == MUSIC_FOLDER
+            assert audio["original_name"] == f"{position}.mp3"
+            assert audio["mime_type"] == "audio/mpeg"
+            assert audio["size"] == len(TRACK_BYTES)
+            assert audio["kind"] == "music"
+            assert audio["id"] > 0
+            assert audio["created_at"]
+
+        first_audio = payload[0]["audio"]
+        file_response = client.get(f"/api/v1/media/music/{first_audio['filename']}")
+        assert file_response.status_code == 200
+        assert file_response.headers["content-type"] == "audio/mpeg"
+        assert file_response.content == TRACK_BYTES
+
+        answer_texts = [
+            *MUSIC_ANSWERS,
+            *(value for values in MUSIC_ACCEPTED.values() for value in values),
+        ]
+        for answer in answer_texts:
+            assert answer not in response.text
+            assert answer not in list_response.text
+
+
+@pytest.mark.parametrize("music_folder", ["", None])
+def test_music_folder_at_storage_root_resolves_audio_paths(
+    settings: Settings,
+    music_folder: str | None,
+) -> None:
+    _write_music_manifest(settings, music_folder=music_folder)
+    _write_tracks(settings, range(1, 17), folder="")
+
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/api/v1/contests/music/questions")
+        assert response.status_code == 200
+        first_audio = response.json()[0]["audio"]
+        assert first_audio["filename"] == "1.mp3"
+        assert first_audio["folder"] == ""
+        assert first_audio["original_name"] == "1.mp3"
+        assert first_audio["kind"] == "music"
+
+
+def test_music_answer_check_normalizes_accepts_variants_and_returns_canonical(
+    settings: Settings,
+) -> None:
+    _write_music_manifest(settings)
+    _write_tracks(settings, range(1, 17))
+
+    with TestClient(create_app(settings)) as client:
+        url = "/api/v1/contests/music/answers"
+        cases: list[tuple[str, str, bool, str | None]] = [
+            ("q01", "  merry CHRISTMAS! ", True, "Merry Christmas"),
+            ("q01", "Merry Chrismas", True, "Merry Christmas"),
+            ("q02", "новогодняя", True, "Новогодняя"),
+            ("q05", "НОВОГОДНЯЯ", True, "Новогодняя"),
+            ("q07", "  Новогодняя  ", True, "Новогодняя"),
+            ("q04", "Белая — зима!", True, "Белая зима"),
+            ("q12", "Снег идёт", True, "Снег идет"),
+            ("q10", "песенка деда мороза и снегурочки", True, MUSIC_ANSWERS[9]),
+            ("q10", "расскажи снегурочка где была", True, MUSIC_ANSWERS[9]),
+            ("q14", "снежинка", True, MUSIC_ANSWERS[13]),
+            ("q16", "у леса на опушке", True, MUSIC_ANSWERS[15]),
+            ("q01", "ирония судьбы", False, None),
+            ("q03", "Это будет лучший год", False, None),
+        ]
+
+        for question_id, answer, expected_correct, canonical in cases:
+            response = client.post(
+                url,
+                json={"question_id": question_id, "answer": answer},
+            )
+            assert response.status_code == 200, (question_id, answer)
+            body = response.json()
+            assert body["question_id"] == question_id
+            assert body["correct"] is expected_correct
+            if expected_correct:
+                assert body["answer"] == canonical
+            else:
+                assert body == {"question_id": question_id, "correct": False}
+
+        # Неверная попытка ничего не запоминает: тот же вопрос можно проверить снова.
+        repeated = client.post(
+            url,
+            json={"question_id": "q01", "answer": "Merry Christmas"},
+        )
+        assert repeated.status_code == 200
+        assert repeated.json()["correct"] is True
+        assert repeated.json()["answer"] == "Merry Christmas"
+
+
+def test_music_answer_check_returns_404_409_and_422(settings: Settings) -> None:
+    _write_music_manifest(settings)
+    _write_tracks(settings, range(1, 17))
+
+    with TestClient(create_app(settings)) as client:
+        unknown_question = client.post(
+            "/api/v1/contests/music/answers",
+            json={"question_id": "q99", "answer": "что угодно"},
+        )
+        assert unknown_question.status_code == 404
+        assert unknown_question.json()["code"] == "question_not_found"
+        assert "detail" in unknown_question.json()
+
+        unknown_contest = client.post(
+            "/api/v1/contests/unknown/answers",
+            json={"question_id": "q01", "answer": "что угодно"},
+        )
+        assert unknown_contest.status_code == 404
+        assert unknown_contest.json()["code"] == "contest_not_found"
+
+        for payload in (
+            {"question_id": "q01", "answer": ""},
+            {"question_id": "q01", "answer": "    "},
+            {"question_id": "q01"},
+            {"answer": "Merry Christmas"},
+        ):
+            response = client.post("/api/v1/contests/music/answers", json=payload)
+            assert response.status_code == 422, payload
+
+    # Делаем манифест неполным уже на существующей БД: конкурс снова `soon`.
+    _write_music_manifest(settings, question_count=17)
+    with TestClient(create_app(settings)) as client:
+        response = client.post(
+            "/api/v1/contests/music/answers",
+            json={"question_id": "q01", "answer": MUSIC_ANSWERS[0]},
+        )
+        assert response.status_code == 409
+        assert response.json()["code"] == "contest_not_ready"
+
+
+def test_repository_music_manifest_matches_approved_song_list() -> None:
+    manifest_path = Path(__file__).resolve().parents[2] / "app" / "contests" / "music.json"
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = ContestManifest.model_validate(payload)
+
+    assert payload["slug"] == "music"
+    assert payload["number"] == 3
+    assert payload["format"] == "music"
+    assert payload["title"] == MUSIC_TITLE
+    assert payload["subtitle"] == MUSIC_SUBTITLE
+    assert payload["music_folder"] == MUSIC_FOLDER
+    assert payload["question_count"] == 16
+    assert "photo_folder" not in payload
+    assert manifest.music_folder == MUSIC_FOLDER
+
+    questions = payload["questions"]
+    assert [item["id"] for item in questions] == [f"q{number:02d}" for number in range(1, 17)]
+    assert [item["file"] for item in questions] == [f"{number}.mp3" for number in range(1, 17)]
+    assert [item["answer"] for item in questions] == MUSIC_ANSWERS
+    assert all("emoji" not in item for item in questions)
+    accepted = {
+        number: item["accepted"]
+        for number, item in enumerate(questions, start=1)
+        if "accepted" in item
+    }
+    assert accepted == MUSIC_ACCEPTED
+
+
+def test_repository_music_contest_is_soon_without_committed_tracks(client: TestClient) -> None:
+    response = client.get("/api/v1/contests")
+    assert response.status_code == 200
+    summary = next(
+        ContestSummary.model_validate(item) for item in response.json() if item["slug"] == "music"
+    )
+    assert summary.number == 3
+    assert summary.format == "music"
+    assert summary.title == MUSIC_TITLE
+    assert summary.subtitle == MUSIC_SUBTITLE
+    assert summary.question_count == 16
+    assert summary.status == "soon"
+
+    questions_response = client.get("/api/v1/contests/music/questions")
+    assert questions_response.status_code == 409
+    assert questions_response.json()["code"] == "contest_not_ready"
+
+    answer_response = client.post(
+        "/api/v1/contests/music/answers",
+        json={"question_id": "q01", "answer": MUSIC_ANSWERS[0]},
+    )
+    assert answer_response.status_code == 409
+    assert answer_response.json()["code"] == "contest_not_ready"
+
+    for answer in MUSIC_ANSWERS:
+        assert answer not in response.text

@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from ..core.config import Settings
+from ..core.config import MediaKind, Settings
 from ..core.exceptions import (
     ContestNotFoundError,
     ContestNotReadyError,
@@ -58,7 +58,9 @@ def load_manifests(directory: Path) -> dict[str, ContestManifest]:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
             manifest = ContestManifest.model_validate(payload)
-            if manifest.format == "image" and manifest.photo_folder is not None:
+            if manifest.format == "music":
+                manifest.music_folder = media_service.normalize_folder(manifest.music_folder or "")
+            elif manifest.format == "image" and manifest.photo_folder is not None:
                 media_service.normalize_folder(manifest.photo_folder)
         except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
             logger.warning("Пропущен некорректный манифест конкурса %s: %s", path, exc)
@@ -88,7 +90,10 @@ def _manifest_for(settings: Settings, slug: str) -> ContestManifest:
 
 
 def _question_media_filename(manifest: ContestManifest, question: ContestManifestQuestion) -> str:
-    folder = media_service.normalize_folder(manifest.photo_folder or "")
+    if manifest.format == "music":
+        folder = media_service.normalize_folder(manifest.music_folder or "")
+    else:
+        folder = media_service.normalize_folder(manifest.photo_folder or "")
     filename = question.file.replace("\\", "/")
     return f"{folder}/{filename}" if folder else filename
 
@@ -98,9 +103,10 @@ def _find_question_media(
     manifest: ContestManifest,
     question: ContestManifestQuestion,
 ) -> Media | None:
+    kind: MediaKind = "music" if manifest.format == "music" else "photo"
     return media_service.get_media_by_filename(
         db,
-        kind="photo",
+        kind=kind,
         filename=_question_media_filename(manifest, question),
     )
 
@@ -110,7 +116,8 @@ def _is_open(db: Session, manifest: ContestManifest) -> bool:
 
     Для image-формата нужны все ответы и все картинки в медиатеке; для
     emoji-формата — все ответы и непустые эмодзи-подсказки, без обращения
-    к медиатеке.
+    к медиатеке; для music-формата — все ответы и все аудиофайлы с
+    `kind="music"` по путям из `music_folder` и `file`.
     """
 
     if manifest.total_questions == 0 or len(manifest.questions) != manifest.total_questions:
@@ -127,6 +134,8 @@ def _is_open(db: Session, manifest: ContestManifest) -> bool:
 def _not_ready_message(manifest: ContestManifest) -> str:
     if manifest.format == "emoji":
         return "Конкурс ещё не готов: не хватает вопросов или эмодзи-подсказок"
+    if manifest.format == "music":
+        return "Конкурс ещё не готов: не хватает вопросов, ответов или аудиофайлов"
     return "Конкурс ещё не готов: не хватает вопросов или картинок"
 
 
@@ -173,7 +182,18 @@ def list_questions(db: Session, settings: Settings, slug: str) -> list[ContestQu
             continue
         media = _find_question_media(db, manifest, question)
         if media is None:
+            if manifest.format == "music":
+                raise ContestNotReadyError("Конкурс ещё не готов: не хватает аудиофайлов")
             raise ContestNotReadyError("Конкурс ещё не готов: не хватает картинок")
+        if manifest.format == "music":
+            questions.append(
+                ContestQuestion(
+                    id=question.id,
+                    position=position,
+                    audio=MediaRead.model_validate(media),
+                )
+            )
+            continue
         questions.append(
             ContestQuestion(
                 id=question.id,

@@ -1,6 +1,7 @@
 /** Ключ прогресса первого конкурса — сохранён для обратной совместимости. */
 export const CONTEST_PROGRESS_KEY = "ny27:ti-cozel:progress";
 export const EMOJI_CONTEST_PROGRESS_KEY = "ny27:emoji:progress";
+export const MUSIC_CONTEST_PROGRESS_KEY = "ny27:music:progress";
 
 /** Ключ прогресса конкурса по его slug: `ny27:<slug>:progress`. */
 export function contestProgressKey(slug: string): string {

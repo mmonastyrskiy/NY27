@@ -9,15 +9,23 @@ vi.mock("@/lib/api", async (importOriginal) => {
 import ContestsPage from "@/app/contests/page";
 import { fetchContests, type ContestSummary } from "@/lib/api";
 
-import { CONTEST_SUMMARY, EMOJI_CONTEST_SUMMARY } from "./contest-fixtures";
+import {
+  CONTEST_SUMMARY,
+  EMOJI_CONTEST_SUMMARY,
+  MUSIC_CONTEST_SUMMARY,
+} from "./contest-fixtures";
 
 describe("Страница «Конкурсы»", () => {
   beforeEach(() => {
     vi.mocked(fetchContests).mockReset();
   });
 
-  it("показывает две карточки сезона со ссылками, номерами и форматами", async () => {
-    vi.mocked(fetchContests).mockResolvedValue([CONTEST_SUMMARY, EMOJI_CONTEST_SUMMARY]);
+  it("показывает три карточки сезона со ссылками, номерами и форматами", async () => {
+    vi.mocked(fetchContests).mockResolvedValue([
+      CONTEST_SUMMARY,
+      EMOJI_CONTEST_SUMMARY,
+      MUSIC_CONTEST_SUMMARY,
+    ]);
     const { container } = render(await ContestsPage());
 
     const heading = screen.getByRole("heading", { level: 1 });
@@ -44,6 +52,7 @@ describe("Страница «Конкурсы»", () => {
     expect(imageCard.querySelector(".season-contest-card__goat")).not.toBeNull();
     expect(imageCard.querySelector(".status-pill")).not.toBeNull();
     expect(imageCard.className).not.toContain("season-contest-card--emoji");
+    expect(imageCard.className).not.toContain("season-contest-card--music");
 
     const emojiCard = screen.getByRole("link", {
       name: /Открыть конкурс «Новогоднее кино по смайликам»/,
@@ -63,15 +72,39 @@ describe("Страница «Конкурсы»", () => {
       "true",
     );
 
+    const musicCard = screen.getByRole("link", {
+      name: /Открыть конкурс «Угадай МЕЕЕ-лодию»/,
+    });
+    expect(musicCard).toHaveAttribute("href", "/contests/music");
+    expect(musicCard).toHaveTextContent("Конкурс №3 · 16 песен");
+    expect(musicCard).toHaveTextContent("Угадай МЕЕЕ-лодию");
+    expect(musicCard).toHaveTextContent("Угадать песню по мелодии");
+    expect(musicCard).toHaveTextContent("Скоро");
+    expect(musicCard.className).toContain("season-contest-card--music");
+    expect(musicCard.querySelector(".season-contest-card__goat")).toBeNull();
+    expect(musicCard.querySelector(".season-contest-card__emoji")).toBeNull();
+    expect(musicCard.querySelector(".season-contest-card__vinyl")).not.toBeNull();
+    expect(musicCard.querySelector("img")).toBeNull();
+    expect(musicCard.querySelector("audio")).toBeNull();
+    expect(musicCard.querySelector(".season-contest-card__art")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+
     expect(container.querySelector(".hero-art__goat")).not.toBeNull();
 
-    expect(screen.getByRole("link", { name: /Открыть второй конкурс/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Открыть третий конкурс/ })).toHaveAttribute(
       "href",
-      "/contests/emoji",
+      "/contests/music",
     );
+    expect(screen.queryByRole("link", { name: /Открыть второй конкурс/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Первый конкурс" })).toHaveAttribute(
       "href",
       "/contests/ti-cozel",
+    );
+    expect(screen.getByRole("link", { name: "Второй конкурс" })).toHaveAttribute(
+      "href",
+      "/contests/emoji",
     );
     expect(screen.getByRole("link", { name: "Медиатека" })).toHaveAttribute(
       "href",
@@ -82,20 +115,62 @@ describe("Страница «Конкурсы»", () => {
       "#contests-season",
     );
     expect(
-      screen.getByText(/В сезоне два конкурса: крылатые фразы по картинкам/),
+      screen.getByText(
+        "В сезоне три конкурса: крылатые фразы по картинкам, новогоднее кино по эмодзи и песни по мелодии. А в медиатеке по-прежнему можно сохранить любимые зимние фото и видео.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/новогоднее кино по эмодзи/)).toBeInTheDocument();
+    expect(screen.queryByText(/В сезоне два конкурса/)).not.toBeInTheDocument();
     expect(
       screen.queryByText("Первый конкурс сезона уже на сайте"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/только первый/)).not.toBeInTheDocument();
     expect(screen.queryByText("Открыть первый конкурс")).not.toBeInTheDocument();
 
-    expect(screen.getByText("2 конкурса")).toBeInTheDocument();
-    expect(screen.getByText("11 картинок и 17 загадок с эмодзи")).toBeInTheDocument();
+    expect(screen.getByText("3 конкурса")).toBeInTheDocument();
+    expect(
+      screen.getByText("11 картинок, 17 загадок с эмодзи и 16 песен"),
+    ).toBeInTheDocument();
 
     expect(screen.queryByText("Скоро — Открытие приёма работ")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("не обещает третий конкурс, если API вернул только два", async () => {
+    vi.mocked(fetchContests).mockResolvedValue([CONTEST_SUMMARY, EMOJI_CONTEST_SUMMARY]);
+
+    render(await ContestsPage());
+
+    expect(screen.getByRole("link", { name: /Открыть второй конкурс/ })).toHaveAttribute(
+      "href",
+      "/contests/emoji",
+    );
+    expect(
+      screen.queryByRole("link", { name: /Открыть третий конкурс/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Второй конкурс" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/В сезоне три конкурса/)).not.toBeInTheDocument();
+    expect(screen.getByText(/В сезоне два конкурса/)).toBeInTheDocument();
+    expect(screen.getByText("2 конкурса")).toBeInTheDocument();
+    expect(screen.getByText("11 картинок и 17 загадок с эмодзи")).toBeInTheDocument();
+  });
+
+  it("берёт slug музыкального конкурса для CTA из API", async () => {
+    const renamedMusicContest: ContestSummary = {
+      ...MUSIC_CONTEST_SUMMARY,
+      slug: "songs",
+    };
+    vi.mocked(fetchContests).mockResolvedValue([
+      CONTEST_SUMMARY,
+      EMOJI_CONTEST_SUMMARY,
+      renamedMusicContest,
+    ]);
+
+    render(await ContestsPage());
+
+    expect(screen.getByRole("link", { name: /Открыть третий конкурс/ })).toHaveAttribute(
+      "href",
+      "/contests/songs",
+    );
   });
 
   it("берёт номер карточки из contest.number, а не из индекса в списке", async () => {

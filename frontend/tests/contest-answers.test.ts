@@ -8,7 +8,7 @@ const frontendRoot =
   path.basename(workingDirectory) === "frontend"
     ? workingDirectory
     : path.join(workingDirectory, "frontend");
-const manifestPaths = ["ti-cozel.json", "emoji.json"].map((name) =>
+const manifestPaths = ["ti-cozel.json", "emoji.json", "music.json"].map((name) =>
   path.resolve(frontendRoot, "..", "backend", "app", "contests", name),
 );
 const binaryExtensions = /\.(?:woff2?|ttf|otf|png|jpe?g|gif|webp|ico|mp4|webm)$/i;
@@ -57,7 +57,7 @@ describe("Правильные ответы не попадают во фрон�
     }
   }
 
-  it("исходники app, components, lib и public не содержат ответов из обоих манифестов", async () => {
+  it("исходники app, components, lib и public не содержат ответов из трёх манифестов", async () => {
     const answers = await loadAnswers();
 
     const directories = ["app", "components", "lib", "public"].map((name) =>
@@ -69,7 +69,7 @@ describe("Правильные ответы не попадают во фрон�
     await expectNoAnswers(files, answers);
   });
 
-  it("собранный JS-бандл Next.js не содержит ответов из обоих манифестов", async () => {
+  it("собранный JS-бандл Next.js не содержит ответов из трёх манифестов", async () => {
     const answers = await loadAnswers();
     const staticDirectory = path.join(frontendRoot, ".next", "static");
     let files: string[];

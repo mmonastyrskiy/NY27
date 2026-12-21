@@ -6,16 +6,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .media import MediaRead
 
 ContestStatus = Literal["open", "soon"]
-ContestFormat = Literal["image", "emoji"]
+ContestFormat = Literal["image", "emoji", "music"]
 SUBTITLE_COUNT_PATTERN = re.compile(r"(\d+)\s*шт", re.IGNORECASE)
 
 
 class ContestManifestQuestion(BaseModel):
     """Задание конкурса в манифесте: ответ здесь есть, но наружу не отдаётся.
 
-    У image-задания обязателен `file` (картинка), у emoji-задания — строка
-    `emoji` вместо файла. Пустая строка в `answer`/`emoji` — заготовка:
-    конкурс остаётся в статусе `soon`, пока организатор не заполнит её.
+    У image-задания обязателен `file` (картинка), у music-задания — `file`
+    (аудиофайл), у emoji-задания — строка `emoji` вместо файла. Пустая строка
+    в `answer`/`emoji` — заготовка: конкурс остаётся в статусе `soon`, пока
+    организатор не заполнит её.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -55,6 +56,9 @@ class ContestManifest(BaseModel):
     subtitle: str = Field(min_length=1)
     # Только для формата image; у emoji папки с картинками нет.
     photo_folder: str | None = None
+    # Только для формата music: папка в музыкальном хранилище. Пустая строка
+    # означает корень хранилища.
+    music_folder: str | None = None
     # Плановое число заданий. Пока согласованы не все вопросы, оно больше
     # длины `questions`; если поле не задано — планируем столько же, сколько есть.
     question_count: int | None = Field(default=None, ge=1)
@@ -67,6 +71,21 @@ class ContestManifest(BaseModel):
             raise ValueError("photo_folder не может быть пустым")
         return value
 
+    @field_validator("music_folder")
+    @classmethod
+    def music_folder_must_be_safe(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if value == "":
+            return ""
+        if not value.strip():
+            raise ValueError("music_folder не может быть пустым")
+        # Путь папки проверяется той же нормализацией, что и при сканировании
+        # медиатеки: `..`, пустые сегменты и обратные слеши обрабатываются ею.
+        from ..services.media_service import normalize_folder
+
+        return normalize_folder(value)
+
     @model_validator(mode="after")
     def validate_questions(self) -> "ContestManifest":
         ids = [question.id for question in self.questions]
@@ -76,6 +95,8 @@ class ContestManifest(BaseModel):
         if self.format == "image":
             if self.photo_folder is None:
                 raise ValueError("Для формата image обязателен photo_folder")
+            if "music_folder" in self.model_fields_set:
+                raise ValueError("Для формата image поле music_folder запрещено")
             if any("emoji" in question.model_fields_set for question in self.questions):
                 raise ValueError("Для формата image поле emoji запрещено")
             files = [question.file for question in self.questions]
@@ -83,16 +104,28 @@ class ContestManifest(BaseModel):
                 raise ValueError("Для формата image у каждого вопроса обязателен file")
             if len(files) != len(set(files)):
                 raise ValueError("Файлы вопросов должны быть уникальными")
-        else:
+        elif self.format == "emoji":
             if self.photo_folder is not None:
                 raise ValueError("Для формата emoji photo_folder запрещён")
+            if "music_folder" in self.model_fields_set:
+                raise ValueError("Для формата emoji поле music_folder запрещено")
             if any("file" in question.model_fields_set for question in self.questions):
                 raise ValueError("Для формата emoji поле file запрещено")
+        else:
+            if "photo_folder" in self.model_fields_set:
+                raise ValueError("Для формата music photo_folder запрещён")
+            if any("emoji" in question.model_fields_set for question in self.questions):
+                raise ValueError("Для формата music поле emoji запрещено")
+            files = [question.file for question in self.questions]
+            if any(not file.strip() for file in files):
+                raise ValueError("Для формата music у каждого вопроса обязателен file")
+            if len(files) != len(set(files)):
+                raise ValueError("Файлы вопросов должны быть уникальными")
 
         if self.question_count is not None and self.question_count < len(self.questions):
             raise ValueError("Количество вопросов в манифесте превышает question_count")
 
-        if self.format == "image":
+        if self.format in ("image", "music"):
             for question in self.questions:
                 path = question.file.replace("\\", "/")
                 segments = path.split("/")
@@ -128,14 +161,16 @@ class ContestSummary(BaseModel):
 class ContestQuestion(BaseModel):
     """Публичное задание без ответа.
 
-    `image` заполняется у image-формата, `emoji` — у emoji-формата; лишнее
-    поле в JSON не сериализуется (`response_model_exclude_none`).
+    `image` заполняется у image-формата, `emoji` — у emoji-формата, `audio` —
+    у music-формата; лишние поля в JSON не сериализуются
+    (`response_model_exclude_none`).
     """
 
     id: str
     position: int
     image: MediaRead | None = None
     emoji: str | None = None
+    audio: MediaRead | None = None
 
 
 class ContestAnswerRequest(BaseModel):

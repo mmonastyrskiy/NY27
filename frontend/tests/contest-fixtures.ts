@@ -3,6 +3,7 @@ import type {
   EmojiContestQuestion,
   ImageContestQuestion,
   MediaItem,
+  MusicContestQuestion,
 } from "@/lib/api";
 
 export const CONTEST_SUMMARY: ContestSummary = {
@@ -23,6 +24,16 @@ export const EMOJI_CONTEST_SUMMARY: ContestSummary = {
   subtitle: "Угадать по смайликам название новогоднего кино или мультфильмов (17шт)",
   question_count: 17,
   status: "open",
+};
+
+export const MUSIC_CONTEST_SUMMARY: ContestSummary = {
+  slug: "music",
+  number: 3,
+  format: "music",
+  title: "Угадай МЕЕЕ-лодию",
+  subtitle: "Угадать песню по мелодии (16шт)",
+  question_count: 16,
+  status: "soon",
 };
 
 export const EMOJI_HINTS = [
@@ -71,5 +82,23 @@ export function makeEmojiQuestions(count = 17): EmojiContestQuestion[] {
       position,
       emoji: EMOJI_HINTS[index % EMOJI_HINTS.length],
     };
+  });
+}
+
+export function makeMusicQuestions(count = 16): MusicContestQuestion[] {
+  return Array.from({ length: count }, (_, index) => {
+    const position = index + 1;
+    const id = `q${String(position).padStart(2, "0")}`;
+    const audio: MediaItem = {
+      id: 200 + position,
+      filename: `meee-lodiya/${position}.mp3`,
+      folder: "meee-lodiya",
+      original_name: `${position}.mp3`,
+      mime_type: "audio/mpeg",
+      size: 2048,
+      kind: "music",
+      created_at: "2027-01-01T00:00:00Z",
+    };
+    return { id, position, audio };
   });
 }

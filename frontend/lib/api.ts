@@ -19,7 +19,7 @@ export interface MediaQuery {
 }
 
 export type ContestStatus = "open" | "soon";
-export type ContestFormat = "image" | "emoji";
+export type ContestFormat = "image" | "emoji" | "music";
 
 export interface ContestSummary {
   slug: string;
@@ -43,8 +43,17 @@ export interface EmojiContestQuestion {
   emoji: string;
 }
 
-/** Задание конкурса: у image-формата есть картинка, у emoji — строка эмодзи. */
-export type ContestQuestion = ImageContestQuestion | EmojiContestQuestion;
+export interface MusicContestQuestion {
+  id: string;
+  position: number;
+  audio: MediaItem;
+}
+
+/** Задание конкурса: image — картинка, emoji — строка эмодзи, music — аудиофайл. */
+export type ContestQuestion =
+  | ImageContestQuestion
+  | EmojiContestQuestion
+  | MusicContestQuestion;
 
 export function isImageContestQuestion(
   question: ContestQuestion,
@@ -56,6 +65,17 @@ export function isEmojiContestQuestion(
   question: ContestQuestion,
 ): question is EmojiContestQuestion {
   return "emoji" in question && typeof question.emoji === "string";
+}
+
+export function isMusicContestQuestion(
+  question: ContestQuestion,
+): question is MusicContestQuestion {
+  return (
+    "audio" in question &&
+    question.audio !== null &&
+    question.audio !== undefined &&
+    question.audio.kind === "music"
+  );
 }
 
 export interface AnswerResult {

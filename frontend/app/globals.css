@@ -1026,6 +1026,70 @@ html[data-sidebar="collapsed"] .sidebar__list {
   filter: drop-shadow(0 8px 24px rgba(243, 205, 133, 0.24));
 }
 
+.season-contest-card--music {
+  background:
+    radial-gradient(420px 320px at 88% 12%, rgba(188, 164, 255, 0.18), transparent 70%),
+    radial-gradient(360px 320px at 0% 110%, rgba(123, 227, 212, 0.14), transparent 65%),
+    linear-gradient(140deg, rgba(17, 36, 62, 0.92), rgba(8, 19, 37, 0.88));
+}
+
+.season-contest-card--music .season-contest-card__art {
+  background: radial-gradient(
+    circle at 32% 26%,
+    rgba(188, 164, 255, 0.2),
+    rgba(10, 24, 46, 0.18) 62%
+  );
+}
+
+.season-contest-card__vinyl {
+  position: relative;
+  display: grid;
+  width: 62%;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid rgba(243, 205, 133, 0.3);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    #050d1c 0 17%,
+    #f3cd85 18% 31%,
+    #0a1628 32% 34%,
+    #172c4c 35% 37%,
+    #091528 38% 48%,
+    #13263f 49% 50%,
+    #071325 51% 65%,
+    #0d1d34 66% 67%,
+    #050d1c 68% 100%
+  );
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(243, 205, 133, 0.12);
+}
+
+.season-contest-card__vinyl::before {
+  position: absolute;
+  inset: 10%;
+  border: 1px dashed rgba(243, 205, 133, 0.22);
+  border-radius: 50%;
+  content: "";
+}
+
+.season-contest-card__vinyl-label {
+  display: grid;
+  width: 42%;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe7b0, #f3cd85 55%, #d7a14c);
+  color: #1d1404;
+  box-shadow: 0 0 0 3px rgba(5, 13, 28, 0.75);
+}
+
+.season-contest-card__vinyl-label svg {
+  width: 52%;
+  height: 52%;
+}
+
 .season-contest-card__flake {
   position: absolute;
   color: rgba(243, 205, 133, 0.6);
@@ -1154,7 +1218,8 @@ html[data-sidebar="collapsed"] .sidebar__list {
   gap: 22px;
 }
 
-.emoji-contest {
+.emoji-contest,
+.music-contest {
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -1246,6 +1311,10 @@ html[data-sidebar="collapsed"] .sidebar__list {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.music-tasks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .contest-task {
@@ -1526,6 +1595,55 @@ html[data-sidebar="collapsed"] .sidebar__list {
 .contest-task__message--empty::before {
   margin-right: 6px;
   content: "!";
+}
+
+.music-task__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, rgba(15, 31, 57, 0.88), rgba(7, 16, 33, 0.86));
+  box-shadow: 0 20px 54px rgba(1, 6, 18, 0.38);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.music-task.is-solved .music-task__card {
+  border-color: var(--success-border);
+  box-shadow:
+    0 20px 54px rgba(1, 6, 18, 0.38),
+    0 0 0 1px rgba(94, 234, 153, 0.12);
+}
+
+.music-task__audio {
+  position: relative;
+}
+
+.music-task__num {
+  right: 12px;
+  left: auto;
+  z-index: 3;
+}
+
+.music-task__card .music-task__music {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.music-task__card .music-task__music:hover {
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.music-task__body {
+  border-top: 1px solid var(--border);
 }
 
 .contest-reset {

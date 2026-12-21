@@ -18,8 +18,10 @@ def list_contests_endpoint(db: DbSession, settings: AppSettings) -> list[Contest
 
     `status` равен `open`, когда в манифесте есть все запланированные вопросы
     и в медиатеке найдены все их картинки (image-формат) либо заполнены все
-    эмодзи-подсказки и ответы (emoji-формат); иначе `soon`.
-    Ответы и дополнительные варианты в ответ не попадают.
+    эмодзи-подсказки и ответы (emoji-формат) либо для music-формата заполнены
+    все ответы и в медиатеке есть все аудиофайлы с `kind="music"` по путям
+    `music_folder` + `file`; иначе `soon`. Ответы и дополнительные варианты
+    в ответ не попадают.
     """
 
     return contest_service.list_contests(db, settings)
@@ -39,7 +41,9 @@ def list_contest_questions_endpoint(
     """Вернуть публичные задания открытого конкурса.
 
     У image-формата это `id`, `position` и метаданные картинки `image`;
-    у emoji-формата — `id`, `position` и строка `emoji` без `image`.
+    у emoji-формата — `id`, `position` и строка `emoji` без `image`; у
+    music-формата — `id`, `position` и `audio` (метаданные музыкального
+    файла `MediaRead` с `kind="music"`).
 
     Правильных ответов здесь нет — они возвращаются только в успешном `POST`.
     Пока конкурс не готов, отвечает `409` с кодом `contest_not_ready`.

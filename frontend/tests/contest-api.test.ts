@@ -4,8 +4,13 @@ import {
   ApiError,
   fetchContestQuestions,
   fetchContests,
+  isEmojiContestQuestion,
+  isImageContestQuestion,
+  isMusicContestQuestion,
   submitContestAnswer,
 } from "@/lib/api";
+
+import { makeContestQuestions, makeEmojiQuestions, makeMusicQuestions } from "./contest-fixtures";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -74,5 +79,23 @@ describe("API конкурсов", () => {
       message: "Конкурс ещё не готов",
     });
     await expect(fetchContestQuestions("ti-cozel")).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("распознаёт music-вопрос и не путает его с другими форматами", () => {
+    const musicQuestion = makeMusicQuestions(1)[0];
+    const imageQuestion = makeContestQuestions(1)[0];
+    const emojiQuestion = makeEmojiQuestions(1)[0];
+
+    expect(isMusicContestQuestion(musicQuestion)).toBe(true);
+    expect(isMusicContestQuestion(imageQuestion)).toBe(false);
+    expect(isMusicContestQuestion(emojiQuestion)).toBe(false);
+    expect(isImageContestQuestion(musicQuestion)).toBe(false);
+    expect(isEmojiContestQuestion(musicQuestion)).toBe(false);
+
+    const wrongKind = {
+      ...musicQuestion,
+      audio: { ...musicQuestion.audio, kind: "photo" as const },
+    };
+    expect(isMusicContestQuestion(wrongKind)).toBe(false);
   });
 });

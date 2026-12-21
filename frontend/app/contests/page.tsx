@@ -9,6 +9,7 @@ import {
   contestsWord,
   picturesCountLabel,
   riddlesCountLabel,
+  songsCountLabel,
 } from "@/lib/contest-text";
 
 export const dynamic = "force-dynamic";
@@ -38,12 +39,24 @@ export default async function ContestsPage() {
       contest.format === "emoji" ? total + contest.question_count : total,
     0,
   );
-  const questionSummary = [
+  const songsTotal = contests.reduce(
+    (total, contest) =>
+      contest.format === "music" ? total + contest.question_count : total,
+    0,
+  );
+  const summaryParts = [
     pictureTotal > 0 ? picturesCountLabel(pictureTotal) : null,
     riddlesTotal > 0 ? riddlesCountLabel(riddlesTotal) : null,
-  ]
-    .filter((value): value is string => value !== null)
-    .join(" и ");
+    songsTotal > 0 ? songsCountLabel(songsTotal) : null,
+  ].filter((value): value is string => value !== null);
+  const questionSummary =
+    summaryParts.length > 1
+      ? `${summaryParts.slice(0, -1).join(", ")} и ${summaryParts[summaryParts.length - 1]}`
+      : (summaryParts[0] ?? "");
+  const musicContest = contests.find((contest) => contest.format === "music");
+  const heroLead = musicContest
+    ? "В сезоне три конкурса: крылатые фразы по картинкам, новогоднее кино по эмодзи и песни по мелодии. А в медиатеке по-прежнему можно сохранить любимые зимние фото и видео."
+    : "В сезоне два конкурса: крылатые фразы по картинкам и новогоднее кино по эмодзи. А в медиатеке по-прежнему можно сохранить любимые зимние фото и видео.";
   const seasonFactTitle = hasContests
     ? `${contests.length} ${contestsWord(contests.length)}`
     : "Первый конкурс";
@@ -65,19 +78,31 @@ export default async function ContestsPage() {
             <span>— время зимних чудес</span>
           </h1>
 
-          <p className="lead">
-            В сезоне два конкурса: крылатые фразы по картинкам и новогоднее кино по эмодзи. А в
-            медиатеке по-прежнему можно сохранить любимые зимние фото и видео.
-          </p>
+          <p className="lead">{heroLead}</p>
 
           <div className="contests-hero__actions">
-            <Link className="button button--gold" href="/contests/emoji">
-              Открыть второй конкурс
-              <ArrowRightIcon width={18} height={18} />
-            </Link>
+            {musicContest ? (
+              <Link
+                className="button button--gold"
+                href={`/contests/${musicContest.slug}`}
+              >
+                Открыть третий конкурс
+                <ArrowRightIcon width={18} height={18} />
+              </Link>
+            ) : (
+              <Link className="button button--gold" href="/contests/emoji">
+                Открыть второй конкурс
+                <ArrowRightIcon width={18} height={18} />
+              </Link>
+            )}
             <Link className="button button--ghost" href="/contests/ti-cozel">
               Первый конкурс
             </Link>
+            {musicContest ? (
+              <Link className="button button--ghost" href="/contests/emoji">
+                Второй конкурс
+              </Link>
+            ) : null}
             <Link className="button button--ghost" href="/media">
               Медиатека
             </Link>

@@ -1,0 +1,194 @@
+"use client";
+
+import { useMemo } from "react";
+
+import { MusicCard } from "@/components/music-card";
+import {
+  isMusicContestQuestion,
+  type ContestQuestion,
+  type MusicContestQuestion,
+} from "@/lib/api";
+import { songsCountLabel } from "@/lib/contest-text";
+import { useContestState } from "@/lib/use-contest";
+
+const CONTEST_SLUG = "music";
+const RESET_CONFIRM_MESSAGE =
+  "Сбросить прогресс конкурса? Все отгаданные названия песен будут скрыты.";
+
+interface MusicContestProps {
+  questions: ContestQuestion[];
+}
+
+interface MusicContestContentProps {
+  questions: MusicContestQuestion[];
+}
+
+/**
+ * Клиентская часть музыкального конкурса: нейтральные карточки с плеером,
+ * проверка названий песен на сервере и прогресс в localStorage.
+ */
+export function MusicContest({ questions }: MusicContestProps) {
+  const musicQuestions = useMemo(
+    () => questions.filter(isMusicContestQuestion),
+    [questions],
+  );
+
+  if (musicQuestions.length === 0) {
+    return null;
+  }
+
+  return <MusicContestContent questions={musicQuestions} />;
+}
+
+function MusicContestContent({ questions }: MusicContestContentProps) {
+  const {
+    solved,
+    values,
+    pending,
+    feedback,
+    total,
+    solvedCount,
+    allSolved,
+    progressPercent,
+    handleChange,
+    handleSubmit,
+    handleReset,
+  } = useContestState(questions, CONTEST_SLUG, RESET_CONFIRM_MESSAGE);
+
+  return (
+    <div className="music-contest">
+      <section className="contest-progress" aria-labelledby="contest-progress-title">
+        <div className="contest-progress__head">
+          <h2 id="contest-progress-title" className="contest-progress__summary">
+            Отгадано {solvedCount} из {total}
+          </h2>
+          <span className="contest-progress__hint">{songsCountLabel(total)}</span>
+        </div>
+        <div
+          className="contest-progress__bar"
+          role="progressbar"
+          aria-label="Прогресс конкурса"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={solvedCount}
+          aria-valuetext={`Отгадано ${solvedCount} из ${total}`}
+        >
+          <span
+            className="contest-progress__fill"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      </section>
+
+      {allSolved ? (
+        <section className="contest-congrats" role="status" aria-live="polite">
+          <h2 className="contest-congrats__title">Поздравляем!</h2>
+          <p className="contest-congrats__text">
+            Вы угадали все {songsCountLabel(total)}. Конкурс пройден!
+          </p>
+        </section>
+      ) : null}
+
+      <ul className="contest-tasks music-tasks">
+        {questions.map((question) => {
+          const isSolved = Boolean(solved[question.id]);
+          const isPending = Boolean(pending[question.id]);
+          const itemFeedback = feedback[question.id];
+          const inputId = `music-answer-${question.id}`;
+          const feedbackId = `music-feedback-${question.id}`;
+          const value = isSolved
+            ? (solved[question.id] ?? values[question.id] ?? "")
+            : (values[question.id] ?? "");
+
+          return (
+            <li
+              key={question.id}
+              className={`contest-task music-task${isSolved ? " is-solved" : ""}`}
+            >
+              <div className="music-task__card">
+                <div className="music-task__audio">
+                  <span
+                    className="contest-task__num music-task__num"
+                    aria-hidden="true"
+                  >
+                    {String(question.position).padStart(2, "0")}
+                  </span>
+                  <MusicCard
+                    item={question.audio}
+                    title={`Мелодия №${question.position}`}
+                    eyebrow="Угадайте песню"
+                    showMeta={false}
+                    className="music-task__music"
+                  />
+                </div>
+
+                <div className="contest-task__body music-task__body">
+                  <form
+                    className="contest-task__form"
+                    onSubmit={(event) => {
+                      void handleSubmit(event, question.id);
+                    }}
+                  >
+                    <label className="contest-task__label" htmlFor={inputId}>
+                      Название песни · мелодия №{question.position}
+                    </label>
+                    <div className="contest-task__row">
+                      <input
+                        id={inputId}
+                        className="contest-task__input"
+                        name={`answer-${question.id}`}
+                        type="text"
+                        value={value}
+                        onChange={(event) => handleChange(question.id, event.target.value)}
+                        placeholder="Ваш вариант"
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={isSolved || isPending}
+                        aria-invalid={itemFeedback ? true : undefined}
+                        aria-describedby={itemFeedback ? feedbackId : undefined}
+                      />
+                      <button
+                        type="submit"
+                        className="button button--gold contest-task__submit"
+                        disabled={isSolved || isPending}
+                        aria-busy={isPending || undefined}
+                      >
+                        {isPending ? "Проверяем…" : "Проверить"}
+                      </button>
+                    </div>
+                  </form>
+
+                  <div
+                    id={feedbackId}
+                    className="contest-task__feedback"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    {isSolved ? (
+                      <div className="contest-task__solved">
+                        <p className="contest-task__verdict">Отгадано</p>
+                        <p className="contest-task__answer">{solved[question.id]}</p>
+                      </div>
+                    ) : itemFeedback ? (
+                      <p
+                        className={`contest-task__message contest-task__message--${itemFeedback.kind}`}
+                      >
+                        {itemFeedback.message}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="contest-reset">
+        <button type="button" className="button button--ghost" onClick={handleReset}>
+          Сбросить прогресс
+        </button>
+      </div>
+    </div>
+  );
+}

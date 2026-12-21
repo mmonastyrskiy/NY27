@@ -1,6 +1,6 @@
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** Одна снежинка на примерно такую площадь экрана (px²). */
+/** Одна частица снега на примерно такую площадь экрана (px²). */
 export const SNOWFLAKE_AREA_PER_PARTICLE = 26000;
 
 /** Жёсткие границы количества частиц — защита от перегрузки CPU/GPU. */

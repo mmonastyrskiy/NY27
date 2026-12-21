@@ -5,6 +5,8 @@ import {
   picturesCountLabel,
   riddlesCountLabel,
   riddlesWord,
+  songsCountLabel,
+  songsWord,
   tasksCountLabel,
 } from "@/lib/contest-text";
 
@@ -28,6 +30,16 @@ describe("Тексты и счётчики конкурсов", () => {
   it("выбирает счётчик по формату задания", () => {
     expect(tasksCountLabel(9, "image")).toBe("9 картинок");
     expect(tasksCountLabel(17, "emoji")).toBe("17 загадок с эмодзи");
+    expect(tasksCountLabel(16, "music")).toBe("16 песен");
+  });
+
+  it("склоняет песни для музыкального конкурса", () => {
+    expect(songsWord(1)).toBe("песня");
+    expect(songsWord(2)).toBe("песни");
+    expect(songsWord(5)).toBe("песен");
+    expect(songsWord(11)).toBe("песен");
+    expect(songsWord(21)).toBe("песня");
+    expect(songsCountLabel(16)).toBe("16 песен");
   });
 
   it("склоняет слово «конкурс» для фактов сезона", () => {
