@@ -1,6 +1,7 @@
-# NY27 — медиатека
+# NY27 — зимние конкурсы · Год Козы 2027
 
-Микросервисное веб-приложение для загрузки, хранения и просмотра фотографий и видео.
+Микросервисное веб-приложение: новогодняя витрина конкурсов NY27 с медиатекой для
+загрузки, хранения и просмотра фотографий и видео. 2027 — Год Козы.
 
 - **backend** — FastAPI, Pydantic v2, SQLAlchemy 2, SQLite, Uvicorn.
 - **frontend** — Next.js 14 (App Router), React 18, TypeScript.
@@ -34,16 +35,18 @@
 │   ├── pyproject.toml      # настройки pytest, ruff, mypy
 │   └── .env.example
 ├── frontend/
-│   ├── app/                # App Router: layout, главная страница, стили
-│   ├── components/         # MediaGallery, UploadForm
-│   ├── lib/                # api.ts — типизированный API-клиент, format.ts
-│   ├── public/
+│   ├── app/                # App Router: /contests, /media, layout и globals.css
+│   ├── components/         # AppShell, Sidebar, Snowfall, GoatEmblem, MediaGallery, UploadForm
+│   ├── lib/                # api.ts, format.ts, navigation.ts, sidebar.ts, snowflakes.ts
+│   ├── tests/              # Vitest + Testing Library
+│   ├── public/fonts/       # локальные шрифты Manrope и Playfair Display
 │   ├── Dockerfile
 │   ├── .dockerignore
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── next.config.js
 │   ├── tsconfig.json
+│   ├── vitest.config.ts
 │   └── .env.local.example
 ├── .gitignore
 └── README.md
@@ -67,7 +70,7 @@ docker compose up --build
 Что происходит при запуске:
 
 1. Собираются два образа; оба контейнера работают не от root.
-2. `backend` стартует с `DATABASE_URL=sqlite:///./resources/app.db`, создаёт при необходимости директории и таблицу `media`.
+2. `backend` стартует с `DATABASE_URL=sqlite:///./resources/app.db`, создаёт при необходимости директории и таблицу `media`, а также регистрирует в БД новые файлы, найденные в `video/` и `photo/`.
 3. Compose ждёт успешный healthcheck `GET /health`, после чего запускает `frontend` (`depends_on.condition: service_healthy`).
 4. Каталоги `./backend/resources`, `./backend/video`, `./backend/photo` монтируются в контейнер, поэтому БД и файлы сохраняются между перезапусками.
 5. Браузер обращается к API по `NEXT_PUBLIC_API_URL` (`http://localhost:8000`), а серверные компоненты Next.js внутри docker-сети — по внутреннему имени `http://backend:8000` (`API_URL_INTERNAL`).
@@ -143,8 +146,24 @@ npm run dev
 ```bash
 npm run lint
 npm run typecheck
+npm run test
 npm run build
 ```
+
+### Маршруты фронтенда
+
+| Маршрут | Назначение |
+| --- | --- |
+| `/` | Редирект на `/contests` |
+| `/contests` | Главная витрина зимних конкурсов (заготовка сезона, тема «Год Козы 2027») |
+| `/media` | Медиатека: существующие загрузка и лента медиафайлов через API |
+
+Боковое меню содержит два пункта — «Медиатека» и «Конкурсы». На десктопе оно
+закреплено слева и сворачивается до иконок с тултипами, на экранах до 1024px —
+выезжает как drawer с оверлеем. Состояние «свёрнуто/развёрнуто» хранится в
+`localStorage` под ключом `ny27:sidebar-collapsed`. Снегопад рисуется на `canvas`
+(не более 64 частиц), ставится на паузу в скрытой вкладке и отключает анимацию при
+`prefers-reduced-motion: reduce`.
 
 ## API
 
@@ -155,14 +174,24 @@ npm run build
 | `GET` | `/health` | Проверка доступности сервиса для Docker healthcheck |
 | `POST` | `/api/v1/upload/photo` | Загрузка фото, `multipart/form-data`, поле `file`; ответ `201` |
 | `POST` | `/api/v1/upload/video` | Загрузка видео, `multipart/form-data`, поле `file`; ответ `201` |
-| `GET` | `/api/v1/media` | Список от новых к старым; параметры `kind=photo\|video`, `limit` (1–200), `offset` |
+| `GET` | `/api/v1/media` | Список от новых к старым; параметры `kind=photo\|video`, `folder`, `limit` (1–200), `offset` |
 | `GET` | `/api/v1/media/{id}` | Метаданные медиафайла |
-| `GET` | `/api/v1/media/{kind}/{filename}` | Содержимое файла (`inline`) с сохранённым MIME-типом |
+| `GET` | `/api/v1/media/{kind}/{filename}` | Содержимое файла (`inline`) с сохранённым MIME-типом; `filename` может содержать путь папки (`contest1/photo.jpg`) |
 
 Фото: `jpg`, `jpeg`, `png`, `gif`, `webp` с MIME-типами `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
 Видео: `mp4`, `webm`, `mov`, `avi`, `mkv` с MIME-типами `video/mp4`, `video/webm`, `video/quicktime`, `video/x-msvideo`, `video/x-matroska`.
 
-Проверяются расширение, MIME-тип и размер (`MAX_UPLOAD_SIZE_MB`). Файл читается потоково; превышение лимита даёт `413` и не оставляет временных файлов. На диске имя имеет вид `{uuid4}.{ext}`, оригинальное имя хранится в `original_name`. Запись в БД: `media(id, filename, original_name, mime_type, size, kind, created_at)`.
+Проверяются расширение, MIME-тип и размер (`MAX_UPLOAD_SIZE_MB`). Файл читается потоково; превышение лимита даёт `413` и не оставляет временных файлов. На диске имя имеет вид `{uuid4}.{ext}`, оригинальное имя хранится в `original_name`. Запись в БД: `media(id, filename, folder, original_name, mime_type, size, kind, created_at)`.
+
+При каждом старте приложения бэкенд рекурсивно обходит `UPLOAD_VIDEO_DIR` и `UPLOAD_PHOTO_DIR`. Файлы с допустимым для своего каталога расширением, которых ещё нет в таблице `media`, автоматически добавляются в неё. Имя файла в БД — путь относительно корня вида (`contest1/photo.jpg`), в поле `folder` хранится папка (`contest1`; для корня — пустая строка), `original_name` совпадает с именем файла, `size` берётся из файла, `created_at` — из времени изменения файла. Скрытые файлы и каталоги (начинающиеся с `.`) и файлы с недопустимым расширением пропускаются. Повторный старт не создаёт дублей, а файлы, загруженные через API, при сканировании не дублируются. Чтобы новые файлы появились в медиатеке, перезапустите бэкенд.
+
+Папки внутри `photo/` и `video/` можно использовать как категории, например `photo/contest1/`. Список изображений только этого конкурса (включая его подпапки):
+
+```bash
+curl 'http://localhost:8000/api/v1/media?kind=photo&folder=contest1'
+```
+
+Параметр `folder` принимает путь относительно корня вида (`contest1/sub`); ведущие и конечные слеши игнорируются, `..` запрещён. Пустой `folder` возвращает только файлы в корне. На фронтенде для этого есть `fetchMedia({ kind: "photo", folder: "contest1" })`, а `mediaUrl(item)` корректно кодирует вложенный путь. Ссылка на файл: `/api/v1/media/photo/contest1/photo.jpg`.
 
 Пример загрузки:
 
@@ -193,3 +222,9 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 ## Тесты
 
 Тесты бэкенда поднимают приложение с временной SQLite и отдельными временными каталогами `photo/` и `video/` (фикстура `tmp_path`), поэтому не зависят от реальных данных. Каждый эндпоинт покрыт минимум одним тестом, включая ошибки валидации, превышение размера и отдачу файлов.
+
+Тесты фронтенда (`npm run test` в каталоге `frontend/`) написаны на Vitest + Testing
+Library (jsdom) и проверяют навигацию и активный пункт меню, сворачивание и
+сохранение состояния сайдбара, мобильный drawer (оверлей, Escape, закрытие по
+пункту меню), ограничения и движение снежинок, статичный кадр при
+`prefers-reduced-motion`, а также страницы «Конкурсы» и «Медиатека».

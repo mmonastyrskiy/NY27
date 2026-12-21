@@ -1,3 +1,9 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import { PlayIcon } from "@/components/icons";
+import { VideoPlayerModal } from "@/components/video-player-modal";
 import { mediaUrl, type MediaItem } from "@/lib/api";
 import { formatDateTime, formatFileSize } from "@/lib/format";
 
@@ -5,11 +11,30 @@ interface MediaGalleryProps {
   items: MediaItem[];
 }
 
+function MediaDate({ iso }: { iso: string }) {
+  // Первый рендер одинаков на сервере и клиенте (UTC), а после гидрации
+  // показываем время в часовом поясе пользователя — без hydration mismatch.
+  const [text, setText] = useState(() => formatDateTime(iso, { timeZone: "UTC" }));
+
+  useEffect(() => {
+    setText(formatDateTime(iso));
+  }, [iso]);
+
+  return (
+    <time className="media-date" dateTime={iso}>
+      {text}
+    </time>
+  );
+}
+
 export function MediaGallery({ items }: MediaGalleryProps) {
+  const [activeVideo, setActiveVideo] = useState<MediaItem | null>(null);
+  const closeVideo = useCallback(() => setActiveVideo(null), []);
+
   return (
     <section className="gallery-section" aria-labelledby="gallery-title">
       <div className="section-heading">
-        <h2 id="gallery-title">Медиатека</h2>
+        <h2 id="gallery-title">Загруженные файлы</h2>
         <span className="section-count">Файлов: {items.length}</span>
       </div>
 
@@ -27,14 +52,32 @@ export function MediaGallery({ items }: MediaGalleryProps) {
             const url = mediaUrl(item);
             return (
               <li key={item.id} className="media-card">
-                <div className="media-preview">
-                  <span className="media-kind">{item.kind === "photo" ? "Фото" : "Видео"}</span>
-                  {item.kind === "photo" ? (
+                {item.kind === "photo" ? (
+                  <div className="media-preview">
+                    <span className="media-kind">Фото</span>
                     <img src={url} alt={item.original_name} loading="lazy" />
-                  ) : (
-                    <video src={url} controls preload="metadata" aria-label={item.original_name} />
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="media-preview media-preview--video"
+                    onClick={() => setActiveVideo(item)}
+                    aria-label={`Открыть видео «${item.original_name}»`}
+                  >
+                    <span className="media-kind">Видео</span>
+                    <video
+                      src={url}
+                      preload="metadata"
+                      muted
+                      playsInline
+                      aria-hidden="true"
+                      tabIndex={-1}
+                    />
+                    <span className="media-play" aria-hidden="true">
+                      <PlayIcon width={26} height={26} />
+                    </span>
+                  </button>
+                )}
                 <div className="media-body">
                   <p className="media-name" title={item.original_name}>
                     {item.original_name}
@@ -42,7 +85,7 @@ export function MediaGallery({ items }: MediaGalleryProps) {
                   <p className="media-meta">
                     <span>{formatFileSize(item.size)}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{formatDateTime(item.created_at)}</span>
+                    <MediaDate iso={item.created_at} />
                   </p>
                 </div>
               </li>
@@ -50,6 +93,8 @@ export function MediaGallery({ items }: MediaGalleryProps) {
           })}
         </ul>
       )}
+
+      {activeVideo ? <VideoPlayerModal item={activeVideo} onClose={closeVideo} /> : null}
     </section>
   );
 }

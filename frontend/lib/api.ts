@@ -3,11 +3,19 @@ export type MediaKind = "photo" | "video";
 export interface MediaItem {
   id: number;
   filename: string;
+  folder: string;
   original_name: string;
   mime_type: string;
   size: number;
   kind: MediaKind;
   created_at: string;
+}
+
+export interface MediaQuery {
+  kind?: MediaKind;
+  folder?: string;
+  limit?: number;
+  offset?: number;
 }
 
 const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
@@ -59,8 +67,24 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(detail, response.status, code);
 }
 
-export async function fetchMedia(): Promise<MediaItem[]> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/media`, { cache: "no-store" });
+export async function fetchMedia(query: MediaQuery = {}): Promise<MediaItem[]> {
+  const searchParams = new URLSearchParams();
+  if (query.kind !== undefined) {
+    searchParams.set("kind", query.kind);
+  }
+  if (query.folder !== undefined) {
+    searchParams.set("folder", query.folder);
+  }
+  if (query.limit !== undefined) {
+    searchParams.set("limit", String(query.limit));
+  }
+  if (query.offset !== undefined) {
+    searchParams.set("offset", String(query.offset));
+  }
+  const search = searchParams.toString();
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/media${search ? `?${search}` : ""}`, {
+    cache: "no-store",
+  });
   if (!response.ok) {
     throw await toApiError(response);
   }
@@ -82,5 +106,6 @@ export async function uploadMedia(kind: MediaKind, file: File): Promise<MediaIte
 }
 
 export function mediaUrl(item: Pick<MediaItem, "kind" | "filename">): string {
-  return `${PUBLIC_API_URL}/api/v1/media/${item.kind}/${encodeURIComponent(item.filename)}`;
+  const encodedFilename = item.filename.split("/").map(encodeURIComponent).join("/");
+  return `${PUBLIC_API_URL}/api/v1/media/${item.kind}/${encodedFilename}`;
 }
