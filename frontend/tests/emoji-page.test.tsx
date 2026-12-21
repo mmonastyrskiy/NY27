@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -18,6 +18,11 @@ describe("Страница конкурса «Новогоднее кино по
   beforeEach(() => {
     vi.mocked(fetchContestQuestions).mockReset();
     vi.mocked(isSlideModeEnabled).mockReturnValue(false);
+    vi.stubEnv("RANDOM_ORDER", "0");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("задаёт заголовок страницы", () => {
@@ -95,6 +100,20 @@ describe("Страница конкурса «Новогоднее кино по
     await user.click(screen.getByRole("button", { name: "← Назад" }));
     expect(screen.getByText("🎭 🌙")).toBeInTheDocument();
     expect(screen.getByText("Задание 1 из 3")).toBeInTheDocument();
+  });
+
+  it("RANDOM_ORDER=1 в слайд-шоу меняет порядок загадок", async () => {
+    vi.mocked(isSlideModeEnabled).mockReturnValue(true);
+    vi.stubEnv("RANDOM_ORDER", "1");
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.mocked(fetchContestQuestions).mockResolvedValue(makeEmojiQuestions(3));
+
+    render(await EmojiContestPage());
+
+    expect(screen.getByRole("heading", { name: "Задание №2" })).toBeInTheDocument();
+    expect(screen.getByText("❄️ 👴")).toBeInTheDocument();
+    expect(screen.queryByText("🎭 🌙")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
   });
 
   it("показывает «Конкурс скоро откроется» при 409 contest_not_ready", async () => {

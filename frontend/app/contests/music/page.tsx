@@ -9,6 +9,8 @@ import {
   type ContestQuestion,
 } from "@/lib/api";
 import { songsCountLabel } from "@/lib/contest-text";
+import { orderQuestionsForSlideshow } from "@/lib/random-order";
+import { isRandomOrderEnabled } from "@/lib/random-order-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +41,12 @@ export default async function MusicContestPage() {
   }
 
   const musicQuestions = questions ? questions.filter(isMusicContestQuestion) : null;
+  const orderedMusicQuestions = musicQuestions
+    ? orderQuestionsForSlideshow(musicQuestions, {
+        slideshow,
+        randomOrder: isRandomOrderEnabled(),
+      })
+    : null;
   const subtitle =
     musicQuestions && musicQuestions.length > 0
       ? `${CONTEST_SUBTITLE} · ${songsCountLabel(musicQuestions.length)}`
@@ -83,8 +91,8 @@ export default async function MusicContestPage() {
         </section>
       ) : null}
 
-      {musicQuestions && musicQuestions.length > 0 ? (
-        <MusicContest questions={musicQuestions} slideshow={slideshow} />
+      {orderedMusicQuestions && orderedMusicQuestions.length > 0 ? (
+        <MusicContest questions={orderedMusicQuestions} slideshow={slideshow} />
       ) : null}
     </div>
   );

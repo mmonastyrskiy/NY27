@@ -9,6 +9,8 @@ import {
   type ContestQuestion,
 } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
+import { orderQuestionsForSlideshow } from "@/lib/random-order";
+import { isRandomOrderEnabled } from "@/lib/random-order-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +39,12 @@ export default async function TiCozelContestPage() {
   }
 
   const imageQuestions = questions ? questions.filter(isImageContestQuestion) : null;
+  const orderedImageQuestions = imageQuestions
+    ? orderQuestionsForSlideshow(imageQuestions, {
+        slideshow,
+        randomOrder: isRandomOrderEnabled(),
+      })
+    : null;
   const subtitle =
     imageQuestions && imageQuestions.length > 0
       ? `Отгадать по картинке · ${picturesCountLabel(imageQuestions.length)}`
@@ -80,8 +88,8 @@ export default async function TiCozelContestPage() {
         </section>
       ) : null}
 
-      {imageQuestions ? (
-        <TiCozelContest questions={imageQuestions} slideshow={slideshow} />
+      {orderedImageQuestions ? (
+        <TiCozelContest questions={orderedImageQuestions} slideshow={slideshow} />
       ) : null}
     </div>
   );

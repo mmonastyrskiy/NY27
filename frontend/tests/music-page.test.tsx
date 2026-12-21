@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -23,6 +23,11 @@ describe("Страница музыкального конкурса", () => {
   beforeEach(() => {
     vi.mocked(fetchContestQuestions).mockReset();
     vi.mocked(isSlideModeEnabled).mockReturnValue(false);
+    vi.stubEnv("RANDOM_ORDER", "0");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("задаёт заголовок страницы", () => {
@@ -116,6 +121,21 @@ describe("Страница музыкального конкурса", () => {
 
     await user.click(screen.getByRole("button", { name: "← Назад" }));
     expect(screen.getByRole("heading", { name: "Мелодия №1" })).toBeInTheDocument();
+  });
+
+  it("RANDOM_ORDER=1 в слайд-шоу меняет порядок треков", async () => {
+    vi.mocked(isSlideModeEnabled).mockReturnValue(true);
+    vi.stubEnv("RANDOM_ORDER", "1");
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.mocked(fetchContestQuestions).mockResolvedValue(makeMusicQuestions(3));
+
+    render(await MusicContestPage());
+
+    expect(screen.getByRole("heading", { name: "Мелодия №2" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Мелодия №1" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Название песни · мелодия №2")).toBeInTheDocument();
+    expect(document.querySelectorAll("audio")).toHaveLength(1);
   });
 
   it("показывает «Конкурс скоро откроется» при 409 contest_not_ready", async () => {

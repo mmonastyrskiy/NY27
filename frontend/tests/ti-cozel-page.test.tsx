@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -18,6 +18,11 @@ describe("Страница конкурса «Ти – козел. Крылат�
   beforeEach(() => {
     vi.mocked(fetchContestQuestions).mockReset();
     vi.mocked(isSlideModeEnabled).mockReturnValue(false);
+    vi.stubEnv("RANDOM_ORDER", "0");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("задаёт заголовок страницы", () => {
@@ -100,6 +105,27 @@ describe("Страница конкурса «Ти – козел. Крылат�
     await user.click(screen.getByRole("button", { name: "← Назад" }));
     expect(screen.getByRole("heading", { name: "Задание №2" })).toBeInTheDocument();
     expect(screen.getByText("Задание 2 из 3")).toBeInTheDocument();
+  });
+
+  it("RANDOM_ORDER=1 в слайд-шоу перемешивает задания, сохраняя их id и прогресс", async () => {
+    vi.mocked(isSlideModeEnabled).mockReturnValue(true);
+    vi.stubEnv("RANDOM_ORDER", "1");
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.mocked(fetchContestQuestions).mockResolvedValue(makeContestQuestions(3));
+    const user = userEvent.setup();
+
+    render(await TiCozelContestPage());
+
+    expect(screen.getByRole("heading", { name: "Задание №2" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Задание №1" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Ваш вариант · картинка №2")).toBeInTheDocument();
+    expect(screen.getByText("Задание 1 из 3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Далее →" }));
+    expect(screen.getByRole("heading", { name: "Задание №3" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Далее →" }));
+    expect(screen.getByRole("heading", { name: "Задание №1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Далее →" })).toBeDisabled();
   });
 
   it("показывает «Конкурс скоро откроется» при 409 contest_not_ready", async () => {

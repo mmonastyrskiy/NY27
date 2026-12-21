@@ -9,6 +9,8 @@ import {
   type ContestQuestion,
 } from "@/lib/api";
 import { riddlesWord } from "@/lib/contest-text";
+import { orderQuestionsForSlideshow } from "@/lib/random-order";
+import { isRandomOrderEnabled } from "@/lib/random-order-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +42,12 @@ export default async function EmojiContestPage() {
   }
 
   const emojiQuestions = questions ? questions.filter(isEmojiContestQuestion) : null;
+  const orderedEmojiQuestions = emojiQuestions
+    ? orderQuestionsForSlideshow(emojiQuestions, {
+        slideshow,
+        randomOrder: isRandomOrderEnabled(),
+      })
+    : null;
   const subtitle =
     emojiQuestions && emojiQuestions.length > 0
       ? `${CONTEST_SUBTITLE} · ${emojiQuestions.length} ${riddlesWord(emojiQuestions.length)}`
@@ -84,8 +92,8 @@ export default async function EmojiContestPage() {
         </section>
       ) : null}
 
-      {emojiQuestions && emojiQuestions.length > 0 ? (
-        <EmojiContest questions={emojiQuestions} slideshow={slideshow} />
+      {orderedEmojiQuestions && orderedEmojiQuestions.length > 0 ? (
+        <EmojiContest questions={orderedEmojiQuestions} slideshow={slideshow} />
       ) : null}
     </div>
   );
