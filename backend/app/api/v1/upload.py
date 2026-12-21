@@ -47,6 +47,27 @@ async def upload_photo(
 
 
 @router.post(
+    "/music",
+    response_model=MediaRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Загрузить музыку",
+    responses=UPLOAD_ERROR_RESPONSES,
+)
+async def upload_music(
+    file: Annotated[UploadFile, File(description="MP3, M4A, AAC, OGG, WAV, FLAC или OPUS")],
+    db: DbSession,
+    settings: AppSettings,
+) -> MediaRead:
+    """Принять аудиофайл, проверить его и сохранить в `UPLOAD_MUSIC_DIR`.
+
+    Возвращает метаданные созданного медиафайла. Имя на диске — `{uuid4}.{ext}`,
+    оригинальное имя сохраняется в поле `original_name`.
+    """
+
+    return await _handle_upload(file, "music", db, settings)
+
+
+@router.post(
     "/video",
     response_model=MediaRead,
     status_code=status.HTTP_201_CREATED,

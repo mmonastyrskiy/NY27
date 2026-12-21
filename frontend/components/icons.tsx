@@ -161,3 +161,13 @@ export function SparkleIcon(props: IconProps) {
     </IconBase>
   );
 }
+
+export function MusicNoteIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M9 18V5l10-2v13" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="16.5" cy="16" r="2.5" />
+    </IconBase>
+  );
+}

@@ -18,7 +18,7 @@ export function formatFileSize(bytes: number): string {
   return `${formatted} ${SIZE_UNITS[unitIndex]}`;
 }
 
-/** Длительность видео в формате `мм:сс` или `ч:мм:сс`. */
+/** Длительность медиа (видео или аудио) в формате `мм:сс` или `ч:мм:сс`. */
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) {
     return "0:00";

@@ -18,8 +18,8 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=app:app app ./app
-RUN mkdir -p resources video photo \
-    && chown -R app:app resources video photo
+RUN mkdir -p resources video photo music \
+    && chown -R app:app resources video photo music
 
 USER app
 

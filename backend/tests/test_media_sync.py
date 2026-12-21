@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -10,6 +11,7 @@ from app.schemas.media import MediaRead
 
 PHOTO_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF-ny27-photo"
 VIDEO_BYTES = b"\x00\x00\x00\x18ftypmp42-ny27-video"
+MUSIC_BYTES = b"ID3-NY27-music-track"
 
 
 def _write(path: Path, content: bytes) -> Path:
@@ -200,3 +202,149 @@ def test_startup_adds_folder_column_to_existing_database(settings: Settings) -> 
         assert set(by_filename) == {"old.mp4", "contest1/new.mp4"}
         assert by_filename["old.mp4"]["folder"] == ""
         assert by_filename["contest1/new.mp4"]["folder"] == "contest1"
+
+
+def test_startup_creates_all_storage_directories(settings: Settings) -> None:
+    for directory in (
+        settings.upload_photo_dir,
+        settings.upload_video_dir,
+        settings.upload_music_dir,
+    ):
+        assert not directory.exists()
+
+    with TestClient(create_app(settings)):
+        for directory in (
+            settings.upload_photo_dir,
+            settings.upload_video_dir,
+            settings.upload_music_dir,
+        ):
+            assert directory.is_dir()
+
+
+def test_startup_registers_music_recursively_with_metadata(
+    app: FastAPI,
+    settings: Settings,
+) -> None:
+    track = _write(settings.upload_music_dir / "track.mp3", MUSIC_BYTES)
+    theme = _write(settings.upload_music_dir / "contest1" / "theme.ogg", MUSIC_BYTES)
+    deep = _write(settings.upload_music_dir / "contest1" / "sub" / "mix.M4A", MUSIC_BYTES)
+    _write(settings.upload_music_dir / ".hidden.mp3", MUSIC_BYTES)
+    _write(settings.upload_music_dir / ".hidden" / "secret.mp3", MUSIC_BYTES)
+    _write(settings.upload_music_dir / "notes.txt", b"not music")
+    _write(settings.upload_music_dir / "track.xyz", MUSIC_BYTES)
+    _write(settings.upload_music_dir / ".gitkeep", b"")
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/media", params={"kind": "music"})
+        assert response.status_code == 200
+        items = [MediaRead.model_validate(item) for item in response.json()]
+        assert {item.filename for item in items} == {
+            "track.mp3",
+            "contest1/theme.ogg",
+            "contest1/sub/mix.M4A",
+        }
+        assert all(item.kind == "music" for item in items)
+
+        by_filename = {item.filename: item for item in items}
+        assert by_filename["track.mp3"].folder == ""
+        assert by_filename["track.mp3"].original_name == "track.mp3"
+        assert by_filename["track.mp3"].mime_type == "audio/mpeg"
+        assert by_filename["track.mp3"].size == len(MUSIC_BYTES)
+        assert abs(by_filename["track.mp3"].created_at.timestamp() - track.stat().st_mtime) < 1e-3
+
+        assert by_filename["contest1/theme.ogg"].folder == "contest1"
+        assert by_filename["contest1/theme.ogg"].original_name == "theme.ogg"
+        assert by_filename["contest1/theme.ogg"].mime_type == "audio/ogg"
+        assert (
+            abs(by_filename["contest1/theme.ogg"].created_at.timestamp() - theme.stat().st_mtime)
+            < 1e-3
+        )
+
+        assert by_filename["contest1/sub/mix.M4A"].folder == "contest1/sub"
+        assert by_filename["contest1/sub/mix.M4A"].original_name == "mix.M4A"
+        assert by_filename["contest1/sub/mix.M4A"].mime_type == "audio/mp4"
+        assert (
+            abs(by_filename["contest1/sub/mix.M4A"].created_at.timestamp() - deep.stat().st_mtime)
+            < 1e-3
+        )
+
+        root = client.get("/api/v1/media", params={"kind": "music", "folder": ""}).json()
+        assert [item["filename"] for item in root] == ["track.mp3"]
+
+        contest1 = client.get(
+            "/api/v1/media", params={"kind": "music", "folder": "contest1"}
+        ).json()
+        assert {item["filename"] for item in contest1} == {
+            "contest1/theme.ogg",
+            "contest1/sub/mix.M4A",
+        }
+
+
+@pytest.mark.parametrize(
+    ("extension", "canonical_mime"),
+    [
+        ("mp3", "audio/mpeg"),
+        ("m4a", "audio/mp4"),
+        ("aac", "audio/aac"),
+        ("ogg", "audio/ogg"),
+        ("wav", "audio/wav"),
+        ("flac", "audio/flac"),
+        ("opus", "audio/opus"),
+    ],
+)
+def test_startup_scans_music_with_canonical_mime(
+    settings: Settings,
+    extension: str,
+    canonical_mime: str,
+) -> None:
+    _write(settings.upload_music_dir / f"track.{extension}", MUSIC_BYTES)
+
+    with TestClient(create_app(settings)) as client:
+        items = client.get("/api/v1/media", params={"kind": "music"}).json()
+        assert len(items) == 1
+        assert items[0]["mime_type"] == canonical_mime
+
+
+def test_music_scan_is_idempotent_and_upload_is_not_duplicated(
+    app: FastAPI,
+    settings: Settings,
+) -> None:
+    _write(settings.upload_music_dir / "track.mp3", MUSIC_BYTES)
+
+    with TestClient(app) as client:
+        first = client.get("/api/v1/media", params={"kind": "music"}).json()
+        assert [item["filename"] for item in first] == ["track.mp3"]
+        assert client.get("/api/v1/media", params={"kind": "music"}).json() == first
+
+    restarted = create_app(settings)
+    with TestClient(restarted) as client:
+        items = client.get("/api/v1/media", params={"kind": "music"}).json()
+        assert [item["filename"] for item in items] == ["track.mp3"]
+
+        _write(settings.upload_music_dir / "late.ogg", MUSIC_BYTES)
+        # Новый файл появляется в медиатеке только после перезапуска backend.
+        assert [
+            item["filename"]
+            for item in client.get("/api/v1/media", params={"kind": "music"}).json()
+        ] == ["track.mp3"]
+
+    restarted_again = create_app(settings)
+    with TestClient(restarted_again) as client:
+        items = client.get("/api/v1/media", params={"kind": "music"}).json()
+        assert {item["filename"] for item in items} == {"track.mp3", "late.ogg"}
+        assert len(items) == 2
+
+        response = client.post(
+            "/api/v1/upload/music",
+            files={"file": ("upload.mp3", MUSIC_BYTES, "audio/mpeg")},
+        )
+        assert response.status_code == 201
+        uploaded_filename = response.json()["filename"]
+
+    restarted_after_upload = create_app(settings)
+    with TestClient(restarted_after_upload) as client:
+        items = client.get("/api/v1/media", params={"kind": "music"}).json()
+        filenames = [item["filename"] for item in items]
+        assert len(filenames) == 3
+        assert len(set(filenames)) == 3
+        assert uploaded_filename in filenames

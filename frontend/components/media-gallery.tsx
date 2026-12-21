@@ -1,31 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { PlayIcon } from "@/components/icons";
 import { ImageLightbox } from "@/components/image-lightbox";
+import { MediaDate } from "@/components/media-date";
+import { MusicCard } from "@/components/music-card";
 import { VideoPlayerModal } from "@/components/video-player-modal";
 import { mediaUrl, type MediaItem } from "@/lib/api";
-import { formatDateTime, formatFileSize } from "@/lib/format";
+import { formatFileSize } from "@/lib/format";
 
 interface MediaGalleryProps {
   items: MediaItem[];
-}
-
-function MediaDate({ iso }: { iso: string }) {
-  // Первый рендер одинаков на сервере и клиенте (UTC), а после гидрации
-  // показываем время в часовом поясе пользователя — без hydration mismatch.
-  const [text, setText] = useState(() => formatDateTime(iso, { timeZone: "UTC" }));
-
-  useEffect(() => {
-    setText(formatDateTime(iso));
-  }, [iso]);
-
-  return (
-    <time className="media-date" dateTime={iso}>
-      {text}
-    </time>
-  );
 }
 
 export function MediaGallery({ items }: MediaGalleryProps) {
@@ -47,11 +33,19 @@ export function MediaGallery({ items }: MediaGalleryProps) {
             +
           </span>
           <h3>Пока ничего не загружено</h3>
-          <p>Добавьте первое фото или видео — файл появится здесь.</p>
+          <p>Добавьте первое фото, видео или музыку — файл появится здесь.</p>
         </div>
       ) : (
         <ul className="media-grid">
           {items.map((item) => {
+            if (item.kind === "music") {
+              return (
+                <li key={item.id} className="media-grid__music">
+                  <MusicCard item={item} />
+                </li>
+              );
+            }
+
             const url = mediaUrl(item);
             return (
               <li key={item.id} className="media-card">
@@ -69,12 +63,14 @@ export function MediaGallery({ items }: MediaGalleryProps) {
                       Увеличить
                     </span>
                   </button>
-                ) : (
+                ) : null}
+                {item.kind === "video" ? (
                   <button
                     type="button"
                     className="media-preview media-preview--video"
                     onClick={() => setActiveVideo(item)}
                     aria-label={`Открыть видео «${item.original_name}»`}
+                    aria-haspopup="dialog"
                   >
                     <span className="media-kind">Видео</span>
                     <video
@@ -89,7 +85,7 @@ export function MediaGallery({ items }: MediaGalleryProps) {
                       <PlayIcon width={26} height={26} />
                     </span>
                   </button>
-                )}
+                ) : null}
                 <div className="media-body">
                   <p className="media-name" title={item.original_name}>
                     {item.original_name}

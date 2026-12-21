@@ -13,5 +13,6 @@ requirements-dev.txt
 resources/
 video/
 photo/
+music/
 Dockerfile
 .dockerignore

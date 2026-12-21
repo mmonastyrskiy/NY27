@@ -5,26 +5,37 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-MediaKind = Literal["photo", "video"]
+MediaKind = Literal["photo", "video", "music"]
 
 APP_VERSION = "1.0.0"
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 # Расширение -> допустимые MIME-типы для каждого вида медиа.
-ALLOWED_MIME_TYPES: dict[MediaKind, dict[str, frozenset[str]]] = {
+# Первый MIME-тип в кортеже — канонический: его получает файл при сканировании
+# хранилища. Остальные — допустимые алиасы для загрузки через API.
+ALLOWED_MIME_TYPES: dict[MediaKind, dict[str, tuple[str, ...]]] = {
     "photo": {
-        "jpg": frozenset({"image/jpeg"}),
-        "jpeg": frozenset({"image/jpeg"}),
-        "png": frozenset({"image/png"}),
-        "gif": frozenset({"image/gif"}),
-        "webp": frozenset({"image/webp"}),
+        "jpg": ("image/jpeg",),
+        "jpeg": ("image/jpeg",),
+        "png": ("image/png",),
+        "gif": ("image/gif",),
+        "webp": ("image/webp",),
     },
     "video": {
-        "mp4": frozenset({"video/mp4"}),
-        "webm": frozenset({"video/webm"}),
-        "mov": frozenset({"video/quicktime"}),
-        "avi": frozenset({"video/x-msvideo"}),
-        "mkv": frozenset({"video/x-matroska"}),
+        "mp4": ("video/mp4",),
+        "webm": ("video/webm",),
+        "mov": ("video/quicktime",),
+        "avi": ("video/x-msvideo",),
+        "mkv": ("video/x-matroska",),
+    },
+    "music": {
+        "mp3": ("audio/mpeg", "audio/mp3"),
+        "m4a": ("audio/mp4", "audio/x-m4a"),
+        "aac": ("audio/aac",),
+        "ogg": ("audio/ogg",),
+        "wav": ("audio/wav", "audio/x-wav", "audio/wave"),
+        "flac": ("audio/flac", "audio/x-flac"),
+        "opus": ("audio/opus", "audio/ogg"),
     },
 }
 
@@ -44,6 +55,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./resources/app.db"
     upload_video_dir: Path = Path("./video")
     upload_photo_dir: Path = Path("./photo")
+    upload_music_dir: Path = Path("./music")
     # Каталог с JSON-манифестами конкурсов. По умолчанию — `app/contests`
     # рядом с кодом, поэтому путь не зависит от текущей рабочей директории.
     contests_dir: Path = Path(__file__).resolve().parent.parent / "contests"
@@ -59,11 +71,20 @@ class Settings(BaseSettings):
         return self.max_upload_size_mb * 1024 * 1024
 
     def upload_dir(self, kind: MediaKind) -> Path:
-        return self.upload_photo_dir if kind == "photo" else self.upload_video_dir
+        directories: dict[MediaKind, Path] = {
+            "photo": self.upload_photo_dir,
+            "video": self.upload_video_dir,
+            "music": self.upload_music_dir,
+        }
+        return directories[kind]
 
     def ensure_storage_directories(self) -> None:
-        self.upload_photo_dir.mkdir(parents=True, exist_ok=True)
-        self.upload_video_dir.mkdir(parents=True, exist_ok=True)
+        for directory in (
+            self.upload_photo_dir,
+            self.upload_video_dir,
+            self.upload_music_dir,
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache

@@ -25,15 +25,15 @@ export default async function MediaPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Фото и видео"
+        eyebrow="Фото, видео и музыка"
         title={
           <>
             Медиатека <span className="grad-gold">NY27</span>
           </>
         }
       >
-        Загружайте изображения и видео — файлы сохранятся на сервере и появятся в общей
-        зимней ленте.
+        Загружайте изображения, видео и музыку — файлы сохранятся на сервере и появятся в
+        общей зимней ленте.
       </PageHeader>
 
       <UploadForm />

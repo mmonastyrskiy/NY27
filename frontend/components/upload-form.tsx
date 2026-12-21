@@ -9,11 +9,14 @@ import { formatFileSize } from "@/lib/format";
 const INPUT_ACCEPT: Record<MediaKind, string> = {
   photo: "image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp",
   video: "video/mp4,video/webm,video/quicktime,video/x-msvideo,video/x-matroska,.mp4,.webm,.mov,.avi,.mkv",
+  music:
+    "audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/wav,audio/x-wav,audio/wave,audio/flac,audio/x-flac,audio/opus,.mp3,.m4a,.aac,.ogg,.wav,.flac,.opus",
 };
 
 const FORMAT_HINTS: Record<MediaKind, string> = {
   photo: "JPG, PNG, GIF или WebP",
   video: "MP4, WebM, MOV, AVI или MKV",
+  music: "MP3, M4A, AAC, OGG, WAV, FLAC или OPUS",
 };
 
 export function UploadForm() {
@@ -96,6 +99,14 @@ export function UploadForm() {
             disabled={isUploading}
           >
             Видео
+          </button>
+          <button
+            type="button"
+            aria-pressed={kind === "music"}
+            onClick={() => handleKindChange("music")}
+            disabled={isUploading}
+          >
+            Музыка
           </button>
         </div>
       </div>

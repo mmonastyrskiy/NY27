@@ -11,6 +11,7 @@ services:
       DATABASE_URL: sqlite:///./resources/app.db
       UPLOAD_VIDEO_DIR: ./video
       UPLOAD_PHOTO_DIR: ./photo
+      UPLOAD_MUSIC_DIR: ./music
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-100}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     ports:
@@ -19,6 +20,7 @@ services:
       - ./backend/resources:/app/resources
       - ./backend/video:/app/video
       - ./backend/photo:/app/photo
+      - ./backend/music:/app/music
     healthcheck:
       test:
         - CMD
