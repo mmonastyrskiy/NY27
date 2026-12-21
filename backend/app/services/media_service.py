@@ -166,19 +166,20 @@ def _iter_storage_files(directory: Path) -> Iterator[tuple[Path, str]]:
 
 
 def sync_media_from_storage(db: Session, settings: Settings) -> list[Media]:
-    """Зарегистрировать в БД файлы из `video/` и `photo/` рекурсивно.
+    """Зарегистрировать в БД файлы из `photo/`, `video/` и `music/` рекурсивно.
 
     Вызывается при старте приложения, чтобы файлы, скопированные в каталоги
     хранения вручную (включая вложенные папки вроде `photo/contest1/`),
     становились доступны через API. Скрытые файлы и каталоги, файлы вне
     хранилища и файлы с недопустимым расширением пропускаются. Уже известные
-    БД файлы не дублируются. Время создания берётся из mtime файла.
+    БД файлы не дублируются. Время создания берётся из mtime файла. MIME-тип
+    при сканировании берётся каноническим для расширения.
     """
 
     existing_filenames = set(db.scalars(select(Media.filename)).all())
     added: list[Media] = []
 
-    for kind in ("photo", "video"):
+    for kind in ("photo", "video", "music"):
         directory = settings.upload_dir(kind)
         if not directory.is_dir():
             continue
@@ -198,7 +199,7 @@ def sync_media_from_storage(db: Session, settings: Settings) -> list[Media]:
                 filename=relative_path,
                 folder=relative_path.rpartition("/")[0],
                 original_name=path.name,
-                mime_type=sorted(mime_types)[0],
+                mime_type=mime_types[0],
                 size=stat.st_size,
                 kind=kind,
                 created_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC),

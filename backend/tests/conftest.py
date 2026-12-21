@@ -27,6 +27,7 @@ def settings(tmp_path: Path) -> Settings:
         database_url=f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
         upload_video_dir=tmp_path / "video",
         upload_photo_dir=tmp_path / "photo",
+        upload_music_dir=tmp_path / "music",
         contests_dir=contests_dir,
         max_upload_size_mb=1,
         cors_origins="http://localhost:3000",

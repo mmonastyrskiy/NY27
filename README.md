@@ -1,7 +1,7 @@
 # NY27 — зимние конкурсы · Год Козы 2027
 
 Микросервисное веб-приложение: новогодняя витрина конкурсов NY27 с медиатекой для
-загрузки, хранения и просмотра фотографий и видео. 2027 — Год Козы.
+загрузки, хранения и просмотра фотографий, видео и музыки. 2027 — Год Козы.
 
 - **backend** — FastAPI, Pydantic v2, SQLAlchemy 2, SQLite, Uvicorn.
 - **frontend** — Next.js 14 (App Router), React 18, TypeScript.
@@ -29,6 +29,7 @@
 │   ├── resources/          # SQLite: app.db (создаётся при старте)
 │   ├── video/              # загруженные видео
 │   ├── photo/              # загруженные фото
+│   ├── music/              # музыкальные треки (можно во вложенных папках)
 │   ├── Dockerfile
 │   ├── .dockerignore
 │   ├── requirements.txt
@@ -37,7 +38,7 @@
 │   └── .env.example
 ├── frontend/
 │   ├── app/                # App Router: /contests, /media, layout и globals.css
-│   ├── components/         # AppShell, Sidebar, Snowfall, GoatEmblem, MediaGallery, UploadForm
+│   ├── components/         # AppShell, Sidebar, Snowfall, MediaGallery, UploadForm, MusicCard, MusicPlayer
 │   ├── lib/                # api.ts, contest-*.ts, use-contest.ts, format.ts, navigation.ts, sidebar.ts, snowflakes.ts
 │   ├── tests/              # Vitest + Testing Library
 │   ├── public/fonts/       # локальные шрифты Manrope и Playfair Display
@@ -53,9 +54,11 @@
 └── README.md
 ```
 
-Содержимое `backend/resources/`, `backend/video/`, `backend/photo/` (кроме `.gitkeep`)
-игнорируется git. Исключение — картинки первого конкурса
-`backend/photo/ti-cozel/1.jpg` … `9.jpg`: это контент репозитория, он хранится в git.
+Содержимое `backend/resources/`, `backend/video/`, `backend/photo/`,
+`backend/music/` (кроме `.gitkeep`) игнорируется git. Каталог `backend/music/`
+существует в репозитории (`.gitkeep`), при старте бэкенд создаёт его, если его
+нет. Исключение — картинки первого конкурса `backend/photo/ti-cozel/1.jpg` …
+`9.jpg`: это контент репозитория, он хранится в git.
 
 ## Запуск через Docker Compose
 
@@ -73,9 +76,9 @@ docker compose up --build
 Что происходит при запуске:
 
 1. Собираются два образа; оба контейнера работают не от root.
-2. `backend` стартует с `DATABASE_URL=sqlite:///./resources/app.db`, создаёт при необходимости директории и таблицу `media`, а также регистрирует в БД новые файлы, найденные в `video/` и `photo/`.
+2. `backend` стартует с `DATABASE_URL=sqlite:///./resources/app.db`, создаёт при необходимости директории хранения (`resources/`, `video/`, `photo/`, `music/`) и таблицу `media`, а также регистрирует в БД новые файлы, найденные в `video/`, `photo/` и `music/`.
 3. Compose ждёт успешный healthcheck `GET /health`, после чего запускает `frontend` (`depends_on.condition: service_healthy`).
-4. Каталоги `./backend/resources`, `./backend/video`, `./backend/photo` монтируются в контейнер, поэтому БД и файлы сохраняются между перезапусками.
+4. Каталоги `./backend/resources`, `./backend/video`, `./backend/photo`, `./backend/music` монтируются в контейнер (`/app/resources`, `/app/video`, `/app/photo`, `/app/music`), поэтому БД и файлы сохраняются между перезапусками. Внутри образа каталоги принадлежат непривилегированному пользователю `app`.
 5. Браузер обращается к API по `NEXT_PUBLIC_API_URL` (`http://localhost:8000`), а серверные компоненты Next.js внутри docker-сети — по внутреннему имени `http://backend:8000` (`API_URL_INTERNAL`).
 
 `NEXT_PUBLIC_API_URL` вшивается в клиентский бандл на этапе сборки и передаётся как build-arg. После его изменения пересоберите образ:
@@ -99,7 +102,7 @@ docker compose up --build
 APP_UID="$(id -u)" APP_GID="$(id -g)" docker compose up --build
 ```
 
-Остановить стек: `docker compose down`. Данные при этом остаются в каталогах `backend/resources/`, `backend/video/`, `backend/photo/`.
+Остановить стек: `docker compose down`. Данные при этом остаются в каталогах `backend/resources/`, `backend/video/`, `backend/photo/`, `backend/music/`.
 
 ## Локальная разработка
 
@@ -161,7 +164,7 @@ npm run build
 | `/contests` | Главная витрина конкурсов сезона: карточки двух конкурсов с нумерацией из `number` |
 | `/contests/ti-cozel` | Конкурс «Ти – козел. Крылатые фразы»: 9 заданий, проверка ответов |
 | `/contests/emoji` | Конкурс «Новогоднее кино по смайликам»: 17 загадок с эмодзи, проверка названий |
-| `/media` | Медиатека: существующие загрузка и лента медиафайлов через API |
+| `/media` | Медиатека: загрузка и общая лента фото, видео и музыки; музыкальные треки показываются карточкой с плеером |
 
 Боковое меню содержит два пункта — «Медиатека» и «Конкурсы». На десктопе оно
 закреплено слева и сворачивается до иконок с тултипами, на экранах до 1024px —
@@ -179,9 +182,10 @@ npm run build
 | `GET` | `/health` | Проверка доступности сервиса для Docker healthcheck |
 | `POST` | `/api/v1/upload/photo` | Загрузка фото, `multipart/form-data`, поле `file`; ответ `201` |
 | `POST` | `/api/v1/upload/video` | Загрузка видео, `multipart/form-data`, поле `file`; ответ `201` |
-| `GET` | `/api/v1/media` | Список от новых к старым; параметры `kind=photo\|video`, `folder`, `limit` (1–200), `offset` |
+| `POST` | `/api/v1/upload/music` | Загрузка музыки, `multipart/form-data`, поле `file`; ответ `201` |
+| `GET` | `/api/v1/media` | Список от новых к старым; параметры `kind=photo\|video\|music`, `folder`, `limit` (1–200), `offset` |
 | `GET` | `/api/v1/media/{id}` | Метаданные медиафайла |
-| `GET` | `/api/v1/media/{kind}/{filename}` | Содержимое файла (`inline`) с сохранённым MIME-типом; `filename` может содержать путь папки (`contest1/photo.jpg`) |
+| `GET` | `/api/v1/media/{kind}/{filename}` | Содержимое файла (`inline`) с сохранённым MIME-типом; `filename` может содержать путь папки (`contest1/photo.jpg`, `contest1/track.mp3`); для аудио поддерживается HTTP `Range` (`206`) |
 | `GET` | `/api/v1/contests` | Список конкурсов по возрастанию `number`: `slug`, `number`, `format` (`image` / `emoji`), `title`, `subtitle`, `question_count`, `status` (`open` / `soon`) |
 | `GET` | `/api/v1/contests/{slug}/questions` | Задания открытого конкурса: для `image` — `id`, `position`, `image` (метаданные медиафайла); для `emoji` — `id`, `position`, `emoji`; ответов нет, `null`-поля не сериализуются |
 | `POST` | `/api/v1/contests/{slug}/answers` | Проверка ответа: тело `{"question_id": "q04", "answer": "..."}` |
@@ -189,23 +193,69 @@ npm run build
 Фото: `jpg`, `jpeg`, `png`, `gif`, `webp` с MIME-типами `image/jpeg`, `image/png`, `image/gif`, `image/webp`.
 Видео: `mp4`, `webm`, `mov`, `avi`, `mkv` с MIME-типами `video/mp4`, `video/webm`, `video/quicktime`, `video/x-msvideo`, `video/x-matroska`.
 
+Музыка (канонический MIME при сканировании / допустимые MIME при загрузке):
+
+| Расширение | Канонический MIME | Допустимо при загрузке |
+| --- | --- | --- |
+| `mp3` | `audio/mpeg` | `audio/mpeg`, `audio/mp3` |
+| `m4a` | `audio/mp4` | `audio/mp4`, `audio/x-m4a` |
+| `aac` | `audio/aac` | `audio/aac` |
+| `ogg` | `audio/ogg` | `audio/ogg` |
+| `wav` | `audio/wav` | `audio/wav`, `audio/x-wav`, `audio/wave` |
+| `flac` | `audio/flac` | `audio/flac`, `audio/x-flac` |
+| `opus` | `audio/opus` | `audio/opus`, `audio/ogg` |
+
+Расширение сравнивается в нижнем регистре. При сканировании MIME берётся
+каноническим для расширения, поэтому, например, `track.mp3` всегда получает
+`audio/mpeg`, даже если браузер прислал алиас `audio/mp3`. Вид называется только
+`music` (`kind=audio` — `422`).
+
 Проверяются расширение, MIME-тип и размер (`MAX_UPLOAD_SIZE_MB`). Файл читается потоково; превышение лимита даёт `413` и не оставляет временных файлов. На диске имя имеет вид `{uuid4}.{ext}`, оригинальное имя хранится в `original_name`. Запись в БД: `media(id, filename, folder, original_name, mime_type, size, kind, created_at)`.
 
-При каждом старте приложения бэкенд рекурсивно обходит `UPLOAD_VIDEO_DIR` и `UPLOAD_PHOTO_DIR`. Файлы с допустимым для своего каталога расширением, которых ещё нет в таблице `media`, автоматически добавляются в неё. Имя файла в БД — путь относительно корня вида (`contest1/photo.jpg`), в поле `folder` хранится папка (`contest1`; для корня — пустая строка), `original_name` совпадает с именем файла, `size` берётся из файла, `created_at` — из времени изменения файла. Скрытые файлы и каталоги (начинающиеся с `.`) и файлы с недопустимым расширением пропускаются. Повторный старт не создаёт дублей, а файлы, загруженные через API, при сканировании не дублируются. Чтобы новые файлы появились в медиатеке, перезапустите бэкенд.
+При каждом старте приложения бэкенд рекурсивно обходит `UPLOAD_VIDEO_DIR`, `UPLOAD_PHOTO_DIR` и `UPLOAD_MUSIC_DIR`. Файлы с допустимым для своего каталога расширением, которых ещё нет в таблице `media`, автоматически добавляются в неё. Имя файла в БД — путь относительно корня вида (`contest1/photo.jpg`, `contest1/track.mp3`), в поле `folder` хранится папка (`contest1`; для корня — пустая строка), `original_name` совпадает с именем файла, `size` берётся из файла, `created_at` — из времени изменения файла (UTC), `mime_type` — канонический для расширения. Скрытые файлы и каталоги (начинающиеся с `.`) и файлы с недопустимым расширением пропускаются. Повторный старт не создаёт дублей, а файлы, загруженные через API, при сканировании не дублируются. Наблюдателя за файловой системой нет: чтобы новые файлы появились в медиатеке, перезапустите бэкенд.
 
-Папки внутри `photo/` и `video/` можно использовать как категории, например `photo/contest1/`. Список изображений только этого конкурса (включая его подпапки):
+Папки внутри `photo/`, `video/` и `music/` можно использовать как категории, например
+`music/contest1/`. Список треков только этого конкурса (включая вложенные папки):
 
 ```bash
-curl 'http://localhost:8000/api/v1/media?kind=photo&folder=contest1'
+curl 'http://localhost:8000/api/v1/media?kind=music&folder=contest1'
 ```
 
-Параметр `folder` принимает путь относительно корня вида (`contest1/sub`); ведущие и конечные слеши игнорируются, `..` запрещён. Пустой `folder` возвращает только файлы в корне. На фронтенде для этого есть `fetchMedia({ kind: "photo", folder: "contest1" })`, а `mediaUrl(item)` корректно кодирует вложенный путь. Ссылка на файл: `/api/v1/media/photo/contest1/photo.jpg`.
+Параметр `folder` принимает путь относительно корня вида (`contest1/sub`); ведущие и конечные слеши игнорируются, `..` запрещён. Пустой `folder` возвращает только файлы в корне. На фронтенде для этого есть `fetchMedia({ kind: "music", folder: "contest1" })`, а `mediaUrl(item)` корректно кодирует вложенный путь. Ссылка на файл: `/api/v1/media/photo/contest1/photo.jpg` или `/api/v1/media/music/contest1/track.mp3`.
 
-Пример загрузки:
+Примеры загрузки:
 
 ```bash
 curl -F "file=@photo.jpg;type=image/jpeg" http://localhost:8000/api/v1/upload/photo
+curl -F "file=@track.mp3;type=audio/mpeg" http://localhost:8000/api/v1/upload/music
 ```
+
+Выдача аудио идёт через общий `FileResponse` с заголовком `Content-Disposition: inline`
+и поддерживает HTTP `Range`: запрос `Range: bytes=0-1023` к
+`/api/v1/media/music/contest1/track.mp3` возвращает `206` и `Content-Range`, что
+нужно для перемотки в `<audio>`.
+
+### Музыкальные карточки и плеер на фронтенде
+
+В общей ленте `/media` рядом с фото и видео музыкальный файл отображается
+`MusicCard`: декоративная обложка без картинок, бейдж «Музыка», название,
+размер, SSR-безопасная дата и `MusicPlayer` с кнопкой Play/Pause, перемоткой и
+временем. Автозапуска нет, одновременно играет только один трек, при ошибке
+браузера показывается сообщение «Не удалось воспроизвести файл»; управление
+доступно с клавиатуры.
+
+`MusicCard` и `MusicPlayer` — клиентские переиспользуемые компоненты: они не
+делают запросов и не зависят от `/media`, роутера или контекста галереи. Будущий
+конкурс может получить треки через существующий
+`fetchMedia({ kind: "music", folder: "<slug>" })` и отрисовать их, например так:
+
+```tsx
+<MusicCard item={track} title="Мелодия №1" caption="Фрагмент 1" showMeta={false} />
+```
+
+По умолчанию заголовок — `original_name`, бейдж — «Музыка», метаданные (размер и
+дата) включены. Формат конкурса `music` и API конкурсов не менялись — конкурсы
+остаются `image` и `emoji`.
 
 ### Конкурсы
 
@@ -316,6 +366,7 @@ curl -F "file=@photo.jpg;type=image/jpeg" http://localhost:8000/api/v1/upload/ph
 DATABASE_URL=sqlite:///./resources/app.db
 UPLOAD_VIDEO_DIR=./video
 UPLOAD_PHOTO_DIR=./photo
+UPLOAD_MUSIC_DIR=./music
 MAX_UPLOAD_SIZE_MB=100
 CORS_ORIGINS=http://localhost:3000
 # Необязательно: каталог JSON-манифестов конкурсов (по умолчанию app/contests)
@@ -332,7 +383,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 ## Тесты
 
-Тесты бэкенда поднимают приложение с временной SQLite и отдельными временными каталогами `photo/` и `video/` (фикстура `tmp_path`), поэтому не зависят от реальных данных. Каждый эндпоинт покрыт минимум одним тестом, включая ошибки валидации, превышение размера и отдачу файлов.
+Тесты бэкенда поднимают приложение с временной SQLite и отдельными временными каталогами `photo/`, `video/` и `music/` (фикстура `tmp_path`), поэтому не зависят от реальных данных. Каждый эндпоинт покрыт минимум одним тестом, включая ошибки валидации, превышение размера и отдачу файлов. Для музыки проверяются рекурсивное сканирование и канонические MIME, идемпотентность, фильтр `kind=music&folder=…`, выдача с `Content-Type: audio/ogg`, `Range` → `206`/`Content-Range`, а также `POST /api/v1/upload/music` (`415`/`413`/`422`).
 
 Тесты фронтенда (`npm run test` в каталоге `frontend/`) написаны на Vitest + Testing
 Library (jsdom) и проверяют навигацию и активный пункт меню, сворачивание и
@@ -341,4 +392,7 @@ Library (jsdom) и проверяют навигацию и активный п�
 `prefers-reduced-motion`, страницы «Конкурсы», «Медиатека» и оба конкурса
 (проверка ответов, состояния, прогресс в `localStorage`, сброс, поздравление),
 а также отсутствие правильных ответов из обоих манифестов в исходниках и
-собранном бандле фронтенда.
+собранном бандле фронтенда. Компоненты `MusicPlayer` (Play/Pause, время,
+перемотка, `ended`, ошибка, отсутствие автозапуска, один активный плеер,
+клавиатура) и `MusicCard` (заголовок, бейдж, метаданные, `caption`,
+`showMeta`, `mediaUrl` для вложенного пути) покрыты отдельными тестами.

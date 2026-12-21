@@ -35,7 +35,7 @@ def list_media_endpoint(
 ) -> list[MediaRead]:
     """Вернуть метаданные медиафайлов от новых к старым.
 
-    Можно отфильтровать по виду (`kind=photo` или `kind=video`) и папке
+    Можно отфильтровать по виду (`kind=photo`, `kind=video` или `kind=music`) и папке
     (`folder=contest1` вернёт файлы из `contest1/` и всех её подпапок,
     `folder=` — только корень). Страница запрашивается через `limit` и `offset`.
     """
@@ -66,10 +66,11 @@ def get_media_file_endpoint(
     db: DbSession,
     settings: AppSettings,
 ) -> FileResponse:
-    """Отдать физический файл из `video/` или `photo/` с корректным MIME-типом.
+    """Отдать физический файл из `photo/`, `video/` или `music/` с корректным MIME.
 
-    `filename` — путь относительно корня вида, например `uuid.jpg` или
-    `contest1/uuid.jpg`.
+    `filename` — путь относительно корня вида, например `uuid.jpg`,
+    `contest1/uuid.jpg` или `contest1/track.mp3`. Для аудио Starlette
+    `FileResponse` поддерживает HTTP Range, поэтому перемотка работает.
     """
 
     path, media = media_service.get_media_file(db, settings, kind=kind, filename=filename)

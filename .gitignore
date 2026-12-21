@@ -21,6 +21,8 @@ backend/video/*
 !backend/video/.gitkeep
 backend/photo/*
 !backend/photo/.gitkeep
+backend/music/*
+!backend/music/.gitkeep
 # Картинки первого конкурса — часть контента репозитория (9 заданий).
 !backend/photo/ti-cozel/
 !backend/photo/ti-cozel/*.jpg
