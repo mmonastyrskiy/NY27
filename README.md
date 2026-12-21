@@ -1,6 +1,7 @@
-# NY27 — медиатека
+# NY27 — зимние конкурсы · Год Козы 2027
 
-Микросервисное веб-приложение для загрузки, хранения и просмотра фотографий и видео.
+Микросервисное веб-приложение: новогодняя витрина конкурсов NY27 с медиатекой для
+загрузки, хранения и просмотра фотографий и видео. 2027 — Год Козы.
 
 - **backend** — FastAPI, Pydantic v2, SQLAlchemy 2, SQLite, Uvicorn.
 - **frontend** — Next.js 14 (App Router), React 18, TypeScript.
@@ -34,16 +35,18 @@
 │   ├── pyproject.toml      # настройки pytest, ruff, mypy
 │   └── .env.example
 ├── frontend/
-│   ├── app/                # App Router: layout, главная страница, стили
-│   ├── components/         # MediaGallery, UploadForm
-│   ├── lib/                # api.ts — типизированный API-клиент, format.ts
-│   ├── public/
+│   ├── app/                # App Router: /contests, /media, layout и globals.css
+│   ├── components/         # AppShell, Sidebar, Snowfall, GoatEmblem, MediaGallery, UploadForm
+│   ├── lib/                # api.ts, format.ts, navigation.ts, sidebar.ts, snowflakes.ts
+│   ├── tests/              # Vitest + Testing Library
+│   ├── public/fonts/       # локальные шрифты Manrope и Playfair Display
 │   ├── Dockerfile
 │   ├── .dockerignore
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── next.config.js
 │   ├── tsconfig.json
+│   ├── vitest.config.ts
 │   └── .env.local.example
 ├── .gitignore
 └── README.md
@@ -143,8 +146,24 @@ npm run dev
 ```bash
 npm run lint
 npm run typecheck
+npm run test
 npm run build
 ```
+
+### Маршруты фронтенда
+
+| Маршрут | Назначение |
+| --- | --- |
+| `/` | Редирект на `/contests` |
+| `/contests` | Главная витрина зимних конкурсов (заготовка сезона, тема «Год Козы 2027») |
+| `/media` | Медиатека: существующие загрузка и лента медиафайлов через API |
+
+Боковое меню содержит два пункта — «Медиатека» и «Конкурсы». На десктопе оно
+закреплено слева и сворачивается до иконок с тултипами, на экранах до 1024px —
+выезжает как drawer с оверлеем. Состояние «свёрнуто/развёрнуто» хранится в
+`localStorage` под ключом `ny27:sidebar-collapsed`. Снегопад рисуется на `canvas`
+(не более 64 частиц), ставится на паузу в скрытой вкладке и отключает анимацию при
+`prefers-reduced-motion: reduce`.
 
 ## API
 
@@ -193,3 +212,9 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 ## Тесты
 
 Тесты бэкенда поднимают приложение с временной SQLite и отдельными временными каталогами `photo/` и `video/` (фикстура `tmp_path`), поэтому не зависят от реальных данных. Каждый эндпоинт покрыт минимум одним тестом, включая ошибки валидации, превышение размера и отдачу файлов.
+
+Тесты фронтенда (`npm run test` в каталоге `frontend/`) написаны на Vitest + Testing
+Library (jsdom) и проверяют навигацию и активный пункт меню, сворачивание и
+сохранение состояния сайдбара, мобильный drawer (оверлей, Escape, закрытие по
+пункту меню), ограничения и движение снежинок, статичный кадр при
+`prefers-reduced-motion`, а также страницы «Конкурсы» и «Медиатека».

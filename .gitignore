@@ -1,0 +1,35 @@
+# Node.js / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/tsconfig.tsbuildinfo
+
+# Переменные окружения (примеры остаются в репозитории)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+!**/.env.local.example
+
+# Данные бэкенда, создаваемые во время работы
+backend/resources/*
+!backend/resources/.gitkeep
+backend/video/*
+!backend/video/.gitkeep
+backend/photo/*
+!backend/photo/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Прочее
+.DS_Store
+*.log

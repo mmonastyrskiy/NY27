@@ -9,7 +9,7 @@ export function MediaGallery({ items }: MediaGalleryProps) {
   return (
     <section className="gallery-section" aria-labelledby="gallery-title">
       <div className="section-heading">
-        <h2 id="gallery-title">Медиатека</h2>
+        <h2 id="gallery-title">Загруженные файлы</h2>
         <span className="section-count">Файлов: {items.length}</span>
       </div>
 
