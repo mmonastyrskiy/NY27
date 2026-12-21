@@ -1,25 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 
 import { ImageLightbox } from "@/components/image-lightbox";
-import { mediaUrl, submitContestAnswer, type ContestQuestion } from "@/lib/api";
-import {
-  clearContestProgress,
-  readContestProgress,
-  writeContestProgress,
-} from "@/lib/contest-progress";
+import { mediaUrl, type ImageContestQuestion } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
+import { useContestState } from "@/lib/use-contest";
 
 const CONTEST_SLUG = "ti-cozel";
 
-interface Feedback {
-  kind: "wrong" | "error" | "empty";
-  message: string;
-}
-
 interface TiCozelContestProps {
-  questions: ContestQuestion[];
+  questions: ImageContestQuestion[];
 }
 
 /**
@@ -27,111 +18,25 @@ interface TiCozelContestProps {
  * проверка ответов на сервере и прогресс в localStorage.
  */
 export function TiCozelContest({ questions }: TiCozelContestProps) {
-  const [solved, setSolved] = useState<Record<string, string>>({});
-  const [hydrated, setHydrated] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [feedback, setFeedback] = useState<Record<string, Feedback | undefined>>({});
-  const [activeImage, setActiveImage] = useState<ContestQuestion | null>(null);
+  const [activeImage, setActiveImage] = useState<ImageContestQuestion | null>(null);
   const closeImage = useCallback(() => setActiveImage(null), []);
-
-  // Прогресс читаем только после монтирования — без расхождения гидрации.
-  useEffect(() => {
-    setSolved(readContestProgress(questions.map((question) => question.id)));
-    setHydrated(true);
-  }, [questions]);
-
-  useEffect(() => {
-    if (!hydrated) {
-      return;
-    }
-    writeContestProgress(solved);
-  }, [solved, hydrated]);
-
-  const total = questions.length;
-  const solvedCount = questions.reduce(
-    (count, question) => count + (solved[question.id] ? 1 : 0),
-    0,
+  const {
+    solved,
+    values,
+    pending,
+    feedback,
+    total,
+    solvedCount,
+    allSolved,
+    progressPercent,
+    handleChange,
+    handleSubmit,
+    handleReset,
+  } = useContestState(
+    questions,
+    CONTEST_SLUG,
+    "Сбросить прогресс конкурса? Все отгаданные фразы будут скрыты.",
   );
-  const allSolved = total > 0 && solvedCount === total;
-  const progressPercent = total > 0 ? Math.round((solvedCount / total) * 100) : 0;
-
-  const handleChange = (questionId: string, value: string) => {
-    setValues((current) => ({ ...current, [questionId]: value }));
-    setFeedback((current) => {
-      if (!current[questionId]) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[questionId];
-      return next;
-    });
-  };
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>, question: ContestQuestion) => {
-    event.preventDefault();
-    if (solved[question.id] || pending[question.id]) {
-      return;
-    }
-
-    const raw = values[question.id] ?? "";
-    if (!raw.trim()) {
-      setFeedback((current) => ({
-        ...current,
-        [question.id]: { kind: "empty", message: "Введите вариант ответа." },
-      }));
-      return;
-    }
-
-    setPending((current) => ({ ...current, [question.id]: true }));
-    setFeedback((current) => {
-      const next = { ...current };
-      delete next[question.id];
-      return next;
-    });
-
-    try {
-      const result = await submitContestAnswer(CONTEST_SLUG, question.id, raw.trim());
-      if (result.correct) {
-        const canonical = result.answer?.trim() ? result.answer : raw.trim();
-        setSolved((current) => ({ ...current, [question.id]: canonical }));
-        setValues((current) => ({ ...current, [question.id]: canonical }));
-      } else {
-        setFeedback((current) => ({
-          ...current,
-          [question.id]: {
-            kind: "wrong",
-            message: "Пока неверно. Попробуйте ещё раз",
-          },
-        }));
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "неизвестная ошибка";
-      setFeedback((current) => ({
-        ...current,
-        [question.id]: {
-          kind: "error",
-          message: `Не удалось проверить ответ: ${message}`,
-        },
-      }));
-    } finally {
-      setPending((current) => ({ ...current, [question.id]: false }));
-    }
-  };
-
-  const handleReset = () => {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm("Сбросить прогресс конкурса? Все отгаданные фразы будут скрыты.")
-    ) {
-      return;
-    }
-    clearContestProgress();
-    setSolved({});
-    setValues({});
-    setPending({});
-    setFeedback({});
-  };
 
   return (
     <div className="ti-cozel">
@@ -217,7 +122,7 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
                   <form
                     className="contest-task__form"
                     onSubmit={(event) => {
-                      void handleSubmit(event, question);
+                      void handleSubmit(event, question.id);
                     }}
                   >
                     <label className="contest-task__label" htmlFor={inputId}>

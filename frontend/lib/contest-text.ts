@@ -1,3 +1,5 @@
+import type { ContestFormat } from "@/lib/api";
+
 /** Заголовок конкурса без технической точки в конце — как в макете. */
 export function contestDisplayTitle(title: string): string {
   return title.trim().replace(/\.+$/, "");
@@ -24,4 +26,38 @@ export function picturesWord(count: number): string {
 
 export function picturesCountLabel(count: number): string {
   return `${count} ${picturesWord(count)}`;
+}
+
+export function riddlesWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return "загадка";
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return "загадки";
+  }
+  return "загадок";
+}
+
+/** «17 загадок с эмодзи» — счётчик заданий emoji-конкурса. */
+export function riddlesCountLabel(count: number): string {
+  return `${count} ${riddlesWord(count)} с эмодзи`;
+}
+
+/** Счётчик заданий по формату конкурса. */
+export function tasksCountLabel(count: number, format: ContestFormat): string {
+  return format === "emoji" ? riddlesCountLabel(count) : picturesCountLabel(count);
+}
+
+export function contestsWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return "конкурс";
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return "конкурса";
+  }
+  return "конкурсов";
 }

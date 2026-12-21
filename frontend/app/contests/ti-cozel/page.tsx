@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { TiCozelContest } from "@/components/ti-cozel-contest";
-import { ApiError, fetchContestQuestions, type ContestQuestion } from "@/lib/api";
+import {
+  ApiError,
+  fetchContestQuestions,
+  isImageContestQuestion,
+  type ContestQuestion,
+} from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
 
 export const dynamic = "force-dynamic";
@@ -29,9 +34,10 @@ export default async function TiCozelContestPage() {
     }
   }
 
+  const imageQuestions = questions ? questions.filter(isImageContestQuestion) : null;
   const subtitle =
-    questions && questions.length > 0
-      ? `Отгадать по картинке · ${picturesCountLabel(questions.length)}`
+    imageQuestions && imageQuestions.length > 0
+      ? `Отгадать по картинке · ${picturesCountLabel(imageQuestions.length)}`
       : "Отгадать по картинке";
 
   return (
@@ -67,7 +73,7 @@ export default async function TiCozelContestPage() {
         </section>
       ) : null}
 
-      {questions ? <TiCozelContest questions={questions} /> : null}
+      {imageQuestions ? <TiCozelContest questions={imageQuestions} /> : null}
     </div>
   );
 }

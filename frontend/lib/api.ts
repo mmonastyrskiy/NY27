@@ -19,19 +19,43 @@ export interface MediaQuery {
 }
 
 export type ContestStatus = "open" | "soon";
+export type ContestFormat = "image" | "emoji";
 
 export interface ContestSummary {
   slug: string;
+  number: number;
+  format: ContestFormat;
   title: string;
   subtitle: string;
   question_count: number;
   status: ContestStatus;
 }
 
-export interface ContestQuestion {
+export interface ImageContestQuestion {
   id: string;
   position: number;
   image: MediaItem;
+}
+
+export interface EmojiContestQuestion {
+  id: string;
+  position: number;
+  emoji: string;
+}
+
+/** Задание конкурса: у image-формата есть картинка, у emoji — строка эмодзи. */
+export type ContestQuestion = ImageContestQuestion | EmojiContestQuestion;
+
+export function isImageContestQuestion(
+  question: ContestQuestion,
+): question is ImageContestQuestion {
+  return "image" in question && question.image !== null && question.image !== undefined;
+}
+
+export function isEmojiContestQuestion(
+  question: ContestQuestion,
+): question is EmojiContestQuestion {
+  return "emoji" in question && typeof question.emoji === "string";
 }
 
 export interface AnswerResult {

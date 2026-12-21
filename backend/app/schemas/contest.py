@@ -6,21 +6,28 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .media import MediaRead
 
 ContestStatus = Literal["open", "soon"]
+ContestFormat = Literal["image", "emoji"]
 SUBTITLE_COUNT_PATTERN = re.compile(r"(\d+)\s*шт", re.IGNORECASE)
 
 
 class ContestManifestQuestion(BaseModel):
-    """Задание конкурса в манифесте: ответ здесь есть, но наружу не отдаётся."""
+    """Задание конкурса в манифесте: ответ здесь есть, но наружу не отдаётся.
+
+    У image-задания обязателен `file` (картинка), у emoji-задания — строка
+    `emoji` вместо файла. Пустая строка в `answer`/`emoji` — заготовка:
+    конкурс остаётся в статусе `soon`, пока организатор не заполнит её.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(min_length=1)
-    file: str = Field(min_length=1)
+    file: str = ""
+    emoji: str = ""
     # Пустая строка — заготовка: ответ ещё не заполнен организатором.
     answer: str = ""
     accepted: list[str] = Field(default_factory=list)
 
-    @field_validator("id", "file")
+    @field_validator("id")
     @classmethod
     def must_not_be_blank(cls, value: str) -> str:
         if not value.strip():
@@ -41,13 +48,24 @@ class ContestManifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     slug: str = Field(min_length=1, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    # Порядковый номер конкурса в сезоне: по нему сортируется витрина.
+    number: int = Field(ge=1)
+    format: ContestFormat
     title: str = Field(min_length=1)
     subtitle: str = Field(min_length=1)
-    photo_folder: str = Field(min_length=1)
+    # Только для формата image; у emoji папки с картинками нет.
+    photo_folder: str | None = None
     # Плановое число заданий. Пока согласованы не все вопросы, оно больше
     # длины `questions`; если поле не задано — планируем столько же, сколько есть.
     question_count: int | None = Field(default=None, ge=1)
     questions: list[ContestManifestQuestion] = Field(default_factory=list)
+
+    @field_validator("photo_folder")
+    @classmethod
+    def photo_folder_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("photo_folder не может быть пустым")
+        return value
 
     @model_validator(mode="after")
     def validate_questions(self) -> "ContestManifest":
@@ -55,18 +73,31 @@ class ContestManifest(BaseModel):
         if len(ids) != len(set(ids)):
             raise ValueError("Идентификаторы вопросов должны быть уникальными")
 
-        files = [question.file for question in self.questions]
-        if len(files) != len(set(files)):
-            raise ValueError("Файлы вопросов должны быть уникальными")
+        if self.format == "image":
+            if self.photo_folder is None:
+                raise ValueError("Для формата image обязателен photo_folder")
+            if any("emoji" in question.model_fields_set for question in self.questions):
+                raise ValueError("Для формата image поле emoji запрещено")
+            files = [question.file for question in self.questions]
+            if any(not file.strip() for file in files):
+                raise ValueError("Для формата image у каждого вопроса обязателен file")
+            if len(files) != len(set(files)):
+                raise ValueError("Файлы вопросов должны быть уникальными")
+        else:
+            if self.photo_folder is not None:
+                raise ValueError("Для формата emoji photo_folder запрещён")
+            if any("file" in question.model_fields_set for question in self.questions):
+                raise ValueError("Для формата emoji поле file запрещено")
 
         if self.question_count is not None and self.question_count < len(self.questions):
             raise ValueError("Количество вопросов в манифесте превышает question_count")
 
-        for question in self.questions:
-            path = question.file.replace("\\", "/")
-            segments = path.split("/")
-            if path.startswith("/") or any(segment in ("", ".", "..") for segment in segments):
-                raise ValueError(f"Некорректный путь к файлу вопроса: {question.file}")
+        if self.format == "image":
+            for question in self.questions:
+                path = question.file.replace("\\", "/")
+                segments = path.split("/")
+                if path.startswith("/") or any(segment in ("", ".", "..") for segment in segments):
+                    raise ValueError(f"Некорректный путь к файлу вопроса: {question.file}")
 
         return self
 
@@ -86,6 +117,8 @@ class ContestSummary(BaseModel):
     """Публичная карточка конкурса."""
 
     slug: str
+    number: int
+    format: ContestFormat
     title: str
     subtitle: str
     question_count: int
@@ -93,11 +126,16 @@ class ContestSummary(BaseModel):
 
 
 class ContestQuestion(BaseModel):
-    """Публичное задание: только метаданные картинки, без ответа."""
+    """Публичное задание без ответа.
+
+    `image` заполняется у image-формата, `emoji` — у emoji-формата; лишнее
+    поле в JSON не сериализуется (`response_model_exclude_none`).
+    """
 
     id: str
     position: int
-    image: MediaRead
+    image: MediaRead | None = None
+    emoji: str | None = None
 
 
 class ContestAnswerRequest(BaseModel):

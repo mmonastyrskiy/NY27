@@ -1003,6 +1003,29 @@ html[data-sidebar="collapsed"] .sidebar__list {
   filter: drop-shadow(0 8px 24px rgba(243, 205, 133, 0.24));
 }
 
+.season-contest-card--emoji {
+  background:
+    radial-gradient(420px 320px at 88% 12%, rgba(160, 210, 255, 0.18), transparent 70%),
+    radial-gradient(360px 320px at 0% 110%, rgba(243, 205, 133, 0.14), transparent 65%),
+    linear-gradient(140deg, rgba(17, 36, 62, 0.92), rgba(8, 19, 37, 0.88));
+}
+
+.season-contest-card--emoji .season-contest-card__art {
+  background: radial-gradient(
+    circle at 32% 26%,
+    rgba(160, 210, 255, 0.2),
+    rgba(10, 24, 46, 0.18) 62%
+  );
+}
+
+.season-contest-card__emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: clamp(3.4rem, 6vw, 5rem);
+  font-variant-emoji: emoji;
+  line-height: 1;
+  filter: drop-shadow(0 8px 24px rgba(243, 205, 133, 0.24));
+}
+
 .season-contest-card__flake {
   position: absolute;
   color: rgba(243, 205, 133, 0.6);
@@ -1126,6 +1149,12 @@ html[data-sidebar="collapsed"] .sidebar__list {
 }
 
 .ti-cozel {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.emoji-contest {
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -1321,6 +1350,34 @@ html[data-sidebar="collapsed"] .sidebar__list {
   font-family: var(--font-display);
   font-size: 0.9rem;
   line-height: 1;
+}
+
+.emoji-task__hint {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 152px;
+  padding: 36px 18px 22px;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(circle at 50% 20%, rgba(243, 205, 133, 0.1), transparent 65%),
+    #050d1c;
+}
+
+.emoji-task__prompt {
+  max-width: 100%;
+  margin: 0;
+  color: #fbfdff;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: clamp(2.1rem, 5vw, 3rem);
+  font-variant-emoji: emoji;
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .contest-task__body {
