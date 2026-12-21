@@ -1,20 +1,18 @@
 {
   "slug": "ti-cozel",
   "title": "Ти – козел. Крылатые фразы.",
-  "subtitle": "Отгадать по картинке (11шт)",
+  "subtitle": "Отгадать по картинке (9шт)",
   "photo_folder": "ti-cozel",
-  "question_count": 11,
+  "question_count": 9,
   "questions": [
-    { "id": "q01", "file": "1.jpg", "answer": "" },
-    { "id": "q02", "file": "2.jpg", "answer": "" },
-    { "id": "q03", "file": "3.jpg", "answer": "" },
-    { "id": "q04", "file": "4.jpg", "answer": "" },
-    { "id": "q05", "file": "5.jpg", "answer": "" },
-    { "id": "q06", "file": "6.jpg", "answer": "" },
-    { "id": "q07", "file": "7.jpg", "answer": "" },
-    { "id": "q08", "file": "8.jpg", "answer": "" },
-    { "id": "q09", "file": "9.jpg", "answer": "" },
-    { "id": "q10", "file": "10.jpg", "answer": "" },
-    { "id": "q11", "file": "11.jpg", "answer": "" }
+    { "id": "q01", "file": "1.jpg", "answer": "Пустить козла в огород" },
+    { "id": "q02", "file": "2.jpg", "answer": "Доверь козлу капусту" },
+    { "id": "q03", "file": "3.jpg", "answer": "Не пей козленочком станешь" },
+    { "id": "q04", "file": "4.jpg", "answer": "Драть как Сидорову Козу" },
+    { "id": "q05", "file": "5.jpg", "answer": "Как от козла молока" },
+    { "id": "q06", "file": "6.jpg", "answer": "идет коза рогатая" },
+    { "id": "q07", "file": "7.jpg", "answer": "На хромой козе не подъедешь" },
+    { "id": "q08", "file": "8.jpg", "answer": "Любовь зла полюбишь и козла" },
+    { "id": "q09", "file": "9.jpg", "answer": "Не будь козлом отпущения" }
   ]
 }

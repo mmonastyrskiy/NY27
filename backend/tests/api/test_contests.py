@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -273,28 +274,37 @@ def test_broken_manifest_does_not_break_contest_listing(settings: Settings) -> N
         assert [item["slug"] for item in response.json()] == ["ti-cozel"]
 
 
-def test_repository_manifest_has_eleven_blank_questions() -> None:
+def test_repository_manifest_has_nine_filled_questions() -> None:
     manifest_path = Path(__file__).resolve().parents[2] / "app" / "contests" / "ti-cozel.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     assert payload["slug"] == "ti-cozel"
     assert payload["title"] == "Ти – козел. Крылатые фразы."
-    assert payload["subtitle"] == "Отгадать по картинке (11шт)"
+    assert payload["subtitle"] == "Отгадать по картинке (9шт)"
     assert payload["photo_folder"] == "ti-cozel"
-    assert payload["question_count"] == 11
+    assert payload["question_count"] == 9
     assert [item["id"] for item in payload["questions"]] == [
-        f"q{number:02d}" for number in range(1, 12)
+        f"q{number:02d}" for number in range(1, 10)
     ]
     assert [item["file"] for item in payload["questions"]] == [
-        f"{number}.jpg" for number in range(1, 12)
+        f"{number}.jpg" for number in range(1, 10)
     ]
-    assert [item["answer"] for item in payload["questions"]] == [""] * 11
+    assert [item["answer"] for item in payload["questions"]] == [
+        "Пустить козла в огород",
+        "Доверь козлу капусту",
+        "Не пей козленочком станешь",
+        "Драть как Сидорову Козу",
+        "Как от козла молока",
+        "идет коза рогатая",
+        "На хромой козе не подъедешь",
+        "Любовь зла полюбишь и козла",
+        "Не будь козлом отпущения",
+    ]
+    assert all(item["answer"].strip() for item in payload["questions"])
     assert all("accepted" not in item for item in payload["questions"])
 
 
-def test_repository_contest_is_listed_as_soon_with_eleven_planned_questions(
-    client: TestClient,
-) -> None:
+def test_repository_contest_is_soon_until_images_are_registered(client: TestClient) -> None:
     response = client.get("/api/v1/contests")
 
     assert response.status_code == 200
@@ -303,11 +313,18 @@ def test_repository_contest_is_listed_as_soon_with_eleven_planned_questions(
     summary = summaries[0]
     assert summary.slug == "ti-cozel"
     assert summary.title == "Ти – козел. Крылатые фразы."
-    assert summary.subtitle == "Отгадать по картинке (11шт)"
-    assert summary.question_count == 11
+    assert summary.subtitle == "Отгадать по картинке (9шт)"
+    assert summary.question_count == 9
     assert summary.status == "soon"
 
     assert client.get("/api/v1/contests/ti-cozel/questions").status_code == 409
+
+    known_question = client.post(
+        "/api/v1/contests/ti-cozel/answers",
+        json={"question_id": "q01", "answer": "Пустить козла в огород"},
+    )
+    assert known_question.status_code == 409
+    assert known_question.json()["code"] == "contest_not_ready"
 
     unknown_question = client.post(
         "/api/v1/contests/ti-cozel/answers",
@@ -315,6 +332,61 @@ def test_repository_contest_is_listed_as_soon_with_eleven_planned_questions(
     )
     assert unknown_question.status_code == 404
     assert unknown_question.json()["code"] == "question_not_found"
+
+
+def test_repository_contest_opens_with_committed_images(settings: Settings) -> None:
+    images_source = Path(__file__).resolve().parents[2] / "photo" / "ti-cozel"
+    assert sorted(path.name for path in images_source.glob("*.jpg")) == [
+        f"{number}.jpg" for number in range(1, 10)
+    ]
+    shutil.copytree(images_source, settings.upload_photo_dir / "ti-cozel")
+
+    with TestClient(create_app(settings)) as client:
+        summary = ContestSummary.model_validate(client.get("/api/v1/contests").json()[0])
+        assert summary.question_count == 9
+        assert summary.status == "open"
+
+        questions_response = client.get("/api/v1/contests/ti-cozel/questions")
+        assert questions_response.status_code == 200
+        questions = [ContestQuestion.model_validate(item) for item in questions_response.json()]
+        assert [question.id for question in questions] == [
+            f"q{number:02d}" for number in range(1, 10)
+        ]
+        assert [question.position for question in questions] == list(range(1, 10))
+        assert [question.image.filename for question in questions] == [
+            f"ti-cozel/{number}.jpg" for number in range(1, 10)
+        ]
+        for item in questions_response.json():
+            assert set(item) == {"id", "position", "image"}
+
+        first_image = client.get(f"/api/v1/media/photo/{questions[0].image.filename}")
+        assert first_image.status_code == 200
+        assert first_image.headers["content-type"] == "image/jpeg"
+        assert first_image.content
+
+        correct = client.post(
+            "/api/v1/contests/ti-cozel/answers",
+            json={"question_id": "q04", "answer": "драть как сидорову козу"},
+        )
+        assert correct.status_code == 200
+        assert correct.json() == {
+            "question_id": "q04",
+            "correct": True,
+            "answer": "Драть как Сидорову Козу",
+        }
+
+        normalized = client.post(
+            "/api/v1/contests/ti-cozel/answers",
+            json={"question_id": "q01", "answer": "  ПУСТИТЬ,   козла — в огород!  "},
+        )
+        assert normalized.json()["correct"] is True
+        assert normalized.json()["answer"] == "Пустить козла в огород"
+
+        wrong = client.post(
+            "/api/v1/contests/ti-cozel/answers",
+            json={"question_id": "q04", "answer": "сидорова коза"},
+        )
+        assert wrong.json() == {"question_id": "q04", "correct": False}
 
 
 def test_manifest_with_blank_answers_stays_soon_even_when_all_images_exist(
