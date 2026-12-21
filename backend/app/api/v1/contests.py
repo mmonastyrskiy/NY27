@@ -4,6 +4,8 @@ from ...schemas.contest import (
     ContestAnswerRequest,
     ContestAnswerResult,
     ContestQuestion,
+    ContestRevealRequest,
+    ContestRevealResult,
     ContestSummary,
 )
 from ...services import contest_service
@@ -45,7 +47,8 @@ def list_contest_questions_endpoint(
     music-формата — `id`, `position` и `audio` (метаданные музыкального
     файла `MediaRead` с `kind="music"`).
 
-    Правильных ответов здесь нет — они возвращаются только в успешном `POST`.
+    Правильных ответов здесь нет — они возвращаются только в успешном
+    `POST .../answers` или при явном раскрытии через `POST .../reveal`.
     Пока конкурс не готов, отвечает `409` с кодом `contest_not_ready`.
     """
 
@@ -77,4 +80,38 @@ def check_contest_answer_endpoint(
         slug,
         payload.question_id,
         payload.answer,
+    )
+
+
+@router.post(
+    "/{slug}/reveal",
+    response_model=ContestRevealResult,
+    summary="Раскрыть правильный ответ",
+)
+def reveal_contest_answer_endpoint(
+    slug: str,
+    payload: ContestRevealRequest,
+    db: DbSession,
+    settings: AppSettings,
+) -> ContestRevealResult:
+    """Явно вернуть канонический ответ задания открытого конкурса.
+
+    Тело запроса: `{"question_id": "q01"}`. Успешный ответ `200 OK`:
+    `{"question_id": "q01", "answer": "Карнавальная ночь"}` — всегда
+    каноническая формулировка из манифеста, без `accepted` и `correct`.
+    Эндпоинт работает для `image`, `emoji` и `music`; он stateless, не
+    засчитывает победу, не хранит попытки и разрешает повторные вызовы.
+
+    Это `POST`, поэтому публичные `GET`-ответы по-прежнему не содержат
+    правильных ответов. Порядок ошибок тот же, что у проверки ответа:
+    неизвестный конкурс — `404` `contest_not_found`, неизвестный вопрос —
+    `404` `question_not_found`, неготовый конкурс — `409`
+    `contest_not_ready`, пустой или пробельный `question_id` — `422`.
+    """
+
+    return contest_service.reveal_answer(
+        db,
+        settings,
+        slug,
+        payload.question_id,
     )

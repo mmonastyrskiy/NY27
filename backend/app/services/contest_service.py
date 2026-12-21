@@ -18,6 +18,7 @@ from ..schemas.contest import (
     ContestManifest,
     ContestManifestQuestion,
     ContestQuestion,
+    ContestRevealResult,
     ContestSummary,
 )
 from ..schemas.media import MediaRead
@@ -235,3 +236,28 @@ def check_answer(
             answer=question.answer,
         )
     return ContestAnswerResult(question_id=question.id, correct=False)
+
+
+def reveal_answer(
+    db: Session,
+    settings: Settings,
+    slug: str,
+    question_id: str,
+) -> ContestRevealResult:
+    """Явно вернуть канонический ответ, не засчитывая победу и не сохраняя попытку.
+
+    Порядок проверок совпадает с ``check_answer``: конкурс, затем вопрос,
+    затем готовность. Ответ всегда канонический (`answer`), без `accepted`.
+    Действие stateless: повторный вызов разрешён и не создаёт побочных эффектов.
+    """
+
+    manifest = _manifest_for(settings, slug)
+    question = next(
+        (item for item in manifest.questions if item.id == question_id),
+        None,
+    )
+    if question is None:
+        raise ContestQuestionNotFoundError("Вопрос не найден")
+    if not _is_open(db, manifest):
+        raise ContestNotReadyError(_not_ready_message(manifest))
+    return ContestRevealResult(question_id=question.id, answer=question.answer)

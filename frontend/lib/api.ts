@@ -84,6 +84,11 @@ export interface AnswerResult {
   answer?: string;
 }
 
+export interface RevealAnswerResult {
+  question_id: string;
+  answer: string;
+}
+
 const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
   /\/+$/,
   "",
@@ -209,6 +214,24 @@ export async function submitContestAnswer(
     throw await toApiError(response);
   }
   return (await response.json()) as AnswerResult;
+}
+
+export async function revealContestAnswer(
+  slug: string,
+  questionId: string,
+): Promise<RevealAnswerResult> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/contests/${encodeURIComponent(slug)}/reveal`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question_id: questionId }),
+    },
+  );
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as RevealAnswerResult;
 }
 
 export function mediaUrl(item: Pick<MediaItem, "kind" | "filename">): string {

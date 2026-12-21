@@ -193,3 +193,23 @@ class ContestAnswerResult(BaseModel):
     question_id: str
     correct: bool
     answer: str | None = None
+
+
+class ContestRevealRequest(BaseModel):
+    """Запрос явного раскрытия канонического ответа на задание."""
+
+    question_id: str = Field(min_length=1)
+
+    @field_validator("question_id")
+    @classmethod
+    def question_id_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Идентификатор вопроса не может быть пустым")
+        return value
+
+
+class ContestRevealResult(BaseModel):
+    """Канонический ответ задания, явно раскрытый участнику."""
+
+    question_id: str
+    answer: str

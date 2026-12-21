@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { submitContestAnswer } from "@/lib/api";
 import {
@@ -30,6 +30,14 @@ export interface ContestState {
   handleChange: (questionId: string, value: string) => void;
   handleSubmit: (event: FormEvent<HTMLFormElement>, questionId: string) => Promise<void>;
   handleReset: () => void;
+  clearFeedback: (questionId: string) => void;
+}
+
+export interface UseContestStateOptions {
+  /** Дополнительный guard формы: например, раскрытое или блокирующее задание. */
+  blockSubmit?: (questionId: string) => boolean;
+  /** Очистка соседнего состояния раскрытия после подтверждённого сброса. */
+  onReset?: () => void;
 }
 
 /**
@@ -40,12 +48,14 @@ export function useContestState(
   questions: ReadonlyArray<ContestQuestionRef>,
   slug: string,
   resetConfirmMessage: string,
+  options?: UseContestStateOptions,
 ): ContestState {
   const [solved, setSolved] = useState<Record<string, string>>({});
   const [hydrated, setHydrated] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<Record<string, ContestFeedback | undefined>>({});
+  const checkGenerationRef = useRef(0);
 
   const knownQuestionIds = useMemo(
     () => questions.map((question) => question.id),
@@ -73,8 +83,7 @@ export function useContestState(
   const allSolved = total > 0 && solvedCount === total;
   const progressPercent = total > 0 ? Math.round((solvedCount / total) * 100) : 0;
 
-  const handleChange = (questionId: string, value: string) => {
-    setValues((current) => ({ ...current, [questionId]: value }));
+  const clearFeedback = useCallback((questionId: string) => {
     setFeedback((current) => {
       if (!current[questionId]) {
         return current;
@@ -83,6 +92,11 @@ export function useContestState(
       delete next[questionId];
       return next;
     });
+  }, []);
+
+  const handleChange = (questionId: string, value: string) => {
+    setValues((current) => ({ ...current, [questionId]: value }));
+    clearFeedback(questionId);
   };
 
   const handleSubmit = async (
@@ -90,7 +104,7 @@ export function useContestState(
     questionId: string,
   ): Promise<void> => {
     event.preventDefault();
-    if (solved[questionId] || pending[questionId]) {
+    if (solved[questionId] || pending[questionId] || options?.blockSubmit?.(questionId)) {
       return;
     }
 
@@ -103,15 +117,15 @@ export function useContestState(
       return;
     }
 
+    const generation = checkGenerationRef.current;
     setPending((current) => ({ ...current, [questionId]: true }));
-    setFeedback((current) => {
-      const next = { ...current };
-      delete next[questionId];
-      return next;
-    });
+    clearFeedback(questionId);
 
     try {
       const result = await submitContestAnswer(slug, questionId, raw.trim());
+      if (generation !== checkGenerationRef.current) {
+        return;
+      }
       if (result.correct) {
         const canonical = result.answer?.trim() ? result.answer : raw.trim();
         setSolved((current) => ({ ...current, [questionId]: canonical }));
@@ -126,6 +140,9 @@ export function useContestState(
         }));
       }
     } catch (error: unknown) {
+      if (generation !== checkGenerationRef.current) {
+        return;
+      }
       const message = error instanceof Error ? error.message : "неизвестная ошибка";
       setFeedback((current) => ({
         ...current,
@@ -135,7 +152,9 @@ export function useContestState(
         },
       }));
     } finally {
-      setPending((current) => ({ ...current, [questionId]: false }));
+      if (generation === checkGenerationRef.current) {
+        setPending((current) => ({ ...current, [questionId]: false }));
+      }
     }
   };
 
@@ -147,10 +166,12 @@ export function useContestState(
       return;
     }
     clearContestProgress(slug);
+    checkGenerationRef.current += 1;
     setSolved({});
     setValues({});
     setPending({});
     setFeedback({});
+    options?.onReset?.();
   };
 
   return {
@@ -165,5 +186,6 @@ export function useContestState(
     handleChange,
     handleSubmit,
     handleReset,
+    clearFeedback,
   };
 }
