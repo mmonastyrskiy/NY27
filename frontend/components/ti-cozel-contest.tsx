@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { ImageLightbox } from "@/components/image-lightbox";
 import { mediaUrl, submitContestAnswer, type ContestQuestion } from "@/lib/api";
 import {
   clearContestProgress,
@@ -31,6 +32,8 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<Record<string, Feedback | undefined>>({});
+  const [activeImage, setActiveImage] = useState<ContestQuestion | null>(null);
+  const closeImage = useCallback(() => setActiveImage(null), []);
 
   // Прогресс читаем только после монтирования — без расхождения гидрации.
   useEffect(() => {
@@ -186,13 +189,24 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
                   <span className="contest-task__num" aria-hidden="true">
                     {String(question.position).padStart(2, "0")}
                   </span>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    className="contest-task__image"
-                    src={mediaUrl(question.image)}
-                    alt={`Картинка задания №${question.position}`}
-                    loading="lazy"
-                  />
+                  <button
+                    type="button"
+                    className="contest-task__image-button"
+                    onClick={() => setActiveImage(question)}
+                    aria-label={`Увеличить картинку задания №${question.position}`}
+                    aria-haspopup="dialog"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      className="contest-task__image"
+                      src={mediaUrl(question.image)}
+                      alt={`Картинка задания №${question.position}`}
+                      loading="lazy"
+                    />
+                    <span className="contest-task__zoom" aria-hidden="true">
+                      Увеличить
+                    </span>
+                  </button>
                 </div>
 
                 <div className="contest-task__body">
@@ -266,6 +280,15 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
           Сбросить прогресс
         </button>
       </div>
+
+      {activeImage ? (
+        <ImageLightbox
+          src={mediaUrl(activeImage.image)}
+          alt={`Увеличенная картинка задания №${activeImage.position}`}
+          title={`Картинка задания №${activeImage.position}`}
+          onClose={closeImage}
+        />
+      ) : null}
     </div>
   );
 }
