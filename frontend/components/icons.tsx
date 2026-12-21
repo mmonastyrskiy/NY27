@@ -101,6 +101,58 @@ export function SnowflakeIcon(props: IconProps) {
   );
 }
 
+export function PlayIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function PauseIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="6.5" y="5" width="3.8" height="14" rx="1.2" fill="currentColor" stroke="none" />
+      <rect x="13.7" y="5" width="3.8" height="14" rx="1.2" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function VolumeOnIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5H4Z" />
+      <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+      <path d="M18 6.5a8 8 0 0 1 0 11" />
+    </IconBase>
+  );
+}
+
+export function VolumeMuteIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5H4Z" />
+      <path d="m15.5 9.5 5 5M20.5 9.5l-5 5" />
+    </IconBase>
+  );
+}
+
+export function MaximizeIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
+    </IconBase>
+  );
+}
+
+export function MinimizeIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" />
+    </IconBase>
+  );
+}
+
 export function SparkleIcon(props: IconProps) {
   return (
     <IconBase {...props}>

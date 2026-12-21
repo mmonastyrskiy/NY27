@@ -18,7 +18,30 @@ export function formatFileSize(bytes: number): string {
   return `${formatted} ${SIZE_UNITS[unitIndex]}`;
 }
 
-export function formatDateTime(iso: string): string {
+/** Длительность видео в формате `мм:сс` или `ч:мм:сс`. */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return "0:00";
+  }
+
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainder = total % 60;
+  const paddedRemainder = String(remainder).padStart(2, "0");
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${paddedRemainder}`;
+  }
+  return `${minutes}:${paddedRemainder}`;
+}
+
+export interface FormatDateTimeOptions {
+  /** Явный часовой пояс (IANA). Без него используется локальный пояс браузера. */
+  timeZone?: string;
+}
+
+export function formatDateTime(iso: string, options: FormatDateTimeOptions = {}): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return iso;
@@ -29,5 +52,6 @@ export function formatDateTime(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
   });
 }

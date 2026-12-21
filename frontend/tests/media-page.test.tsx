@@ -56,7 +56,9 @@ describe("Страница «Медиатека»", () => {
     expect(screen.getByText("Файлов: 2")).toBeInTheDocument();
     expect(screen.getByText("snow.jpg")).toBeInTheDocument();
     expect(screen.getByText("fireworks.mp4")).toBeInTheDocument();
-    expect(screen.getByLabelText("fireworks.mp4")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Открыть видео «fireworks.mp4»" }),
+    ).toBeInTheDocument();
   });
 
   it("показывает ошибку API, но оставляет форму загрузки доступной", async () => {
