@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
+import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
 import {
   isEmojiContestQuestion,
   type ContestQuestion,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/api";
 import { riddlesCountLabel } from "@/lib/contest-text";
 import { useContestState } from "@/lib/use-contest";
+import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 
 const CONTEST_SLUG = "emoji";
 const RESET_CONFIRM_MESSAGE =
@@ -16,17 +18,19 @@ const RESET_CONFIRM_MESSAGE =
 
 interface EmojiContestProps {
   questions: ContestQuestion[];
+  slideshow?: boolean;
 }
 
 /**
  * Клиентская часть конкурса «Новогоднее кино по смайликам»: карточки с
  * эмодзи-подсказками, проверка названий на сервере и прогресс в localStorage.
  */
-export function EmojiContest({ questions }: EmojiContestProps) {
+export function EmojiContest({ questions, slideshow = false }: EmojiContestProps) {
   const emojiQuestions = useMemo(
     () => questions.filter(isEmojiContestQuestion),
     [questions],
   );
+  const taskListRef = useRef<HTMLUListElement>(null);
   const {
     solved,
     values,
@@ -40,6 +44,30 @@ export function EmojiContest({ questions }: EmojiContestProps) {
     handleSubmit,
     handleReset,
   } = useContestState(emojiQuestions, CONTEST_SLUG, RESET_CONFIRM_MESSAGE);
+  const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
+    emojiQuestions,
+    slideshow,
+  );
+
+  const scrollToTasks = () => {
+    taskListRef.current?.scrollIntoView?.({ block: "start" });
+  };
+
+  const handlePreviousSlide = () => {
+    if (currentIndex <= 0) {
+      return;
+    }
+    goPrevious();
+    scrollToTasks();
+  };
+
+  const handleNextSlide = () => {
+    if (currentIndex >= total - 1) {
+      return;
+    }
+    goNext();
+    scrollToTasks();
+  };
 
   return (
     <div className="emoji-contest">
@@ -75,8 +103,13 @@ export function EmojiContest({ questions }: EmojiContestProps) {
         </section>
       ) : null}
 
-      <ul className="contest-tasks emoji-tasks">
-        {emojiQuestions.map((question: EmojiContestQuestion) => {
+      <ul
+        ref={taskListRef}
+        className={`contest-tasks emoji-tasks${
+          slideshow ? " contest-tasks--slideshow" : ""
+        }`}
+      >
+        {visibleQuestions.map((question: EmojiContestQuestion) => {
           const isSolved = Boolean(solved[question.id]);
           const isPending = Boolean(pending[question.id]);
           const itemFeedback = feedback[question.id];
@@ -165,6 +198,15 @@ export function EmojiContest({ questions }: EmojiContestProps) {
           );
         })}
       </ul>
+
+      {slideshow ? (
+        <ContestSlideshowNav
+          current={currentIndex}
+          total={total}
+          onPrevious={handlePreviousSlide}
+          onNext={handleNextSlide}
+        />
+      ) : null}
 
       <div className="contest-reset">
         <button type="button" className="button button--ghost" onClick={handleReset}>

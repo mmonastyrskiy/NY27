@@ -1,24 +1,28 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
+import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { mediaUrl, type ImageContestQuestion } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
 import { useContestState } from "@/lib/use-contest";
+import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 
 const CONTEST_SLUG = "ti-cozel";
 
 interface TiCozelContestProps {
   questions: ImageContestQuestion[];
+  slideshow?: boolean;
 }
 
 /**
  * Клиентская часть конкурса «Ти – козел. Крылатые фразы»: карточки заданий,
  * проверка ответов на сервере и прогресс в localStorage.
  */
-export function TiCozelContest({ questions }: TiCozelContestProps) {
+export function TiCozelContest({ questions, slideshow = false }: TiCozelContestProps) {
   const [activeImage, setActiveImage] = useState<ImageContestQuestion | null>(null);
+  const taskListRef = useRef<HTMLUListElement>(null);
   const closeImage = useCallback(() => setActiveImage(null), []);
   const {
     solved,
@@ -37,6 +41,32 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
     CONTEST_SLUG,
     "Сбросить прогресс конкурса? Все отгаданные фразы будут скрыты.",
   );
+  const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
+    questions,
+    slideshow,
+  );
+
+  const scrollToTasks = () => {
+    taskListRef.current?.scrollIntoView?.({ block: "start" });
+  };
+
+  const handlePreviousSlide = () => {
+    if (currentIndex <= 0) {
+      return;
+    }
+    setActiveImage(null);
+    goPrevious();
+    scrollToTasks();
+  };
+
+  const handleNextSlide = () => {
+    if (currentIndex >= total - 1) {
+      return;
+    }
+    setActiveImage(null);
+    goNext();
+    scrollToTasks();
+  };
 
   return (
     <div className="ti-cozel">
@@ -72,8 +102,11 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
         </section>
       ) : null}
 
-      <ul className="contest-tasks">
-        {questions.map((question) => {
+      <ul
+        ref={taskListRef}
+        className={`contest-tasks${slideshow ? " contest-tasks--slideshow" : ""}`}
+      >
+        {visibleQuestions.map((question) => {
           const isSolved = Boolean(solved[question.id]);
           const isPending = Boolean(pending[question.id]);
           const itemFeedback = feedback[question.id];
@@ -179,6 +212,15 @@ export function TiCozelContest({ questions }: TiCozelContestProps) {
           );
         })}
       </ul>
+
+      {slideshow ? (
+        <ContestSlideshowNav
+          current={currentIndex}
+          total={total}
+          onPrevious={handlePreviousSlide}
+          onNext={handleNextSlide}
+        />
+      ) : null}
 
       <div className="contest-reset">
         <button type="button" className="button button--ghost" onClick={handleReset}>

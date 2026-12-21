@@ -9,6 +9,7 @@ import {
   type ContestQuestion,
 } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
+import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
 const CONTEST_SLUG = "ti-cozel";
 
 export default async function TiCozelContestPage() {
+  const slideshow = isSlideModeEnabled();
   let questions: ContestQuestion[] | null = null;
   let notReady = false;
   let loadError: string | null = null;
@@ -43,9 +45,14 @@ export default async function TiCozelContestPage() {
   return (
     <div className="page contest-page">
       <header className="contest-header">
-        <Link className="contest-back" href="/contests">
-          ← Все конкурсы
-        </Link>
+        <div className="contest-header__top">
+          <Link className="contest-back" href="/contests">
+            ← Все конкурсы
+          </Link>
+          <Link className="contest-header__mode-link" href="/context-switcher">
+            Режим показа
+          </Link>
+        </div>
         <p className="eyebrow">Конкурс №1 · Год Козы 2027</p>
         <h1 className="page-title contest-title">Ти – козел. Крылатые фразы</h1>
         <p className="contest-subtitle">{subtitle}</p>
@@ -73,7 +80,9 @@ export default async function TiCozelContestPage() {
         </section>
       ) : null}
 
-      {imageQuestions ? <TiCozelContest questions={imageQuestions} /> : null}
+      {imageQuestions ? (
+        <TiCozelContest questions={imageQuestions} slideshow={slideshow} />
+      ) : null}
     </div>
   );
 }

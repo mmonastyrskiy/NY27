@@ -1,10 +1,12 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, fetchContestQuestions: vi.fn() };
 });
+vi.mock("@/lib/slide-mode-server", () => ({ isSlideModeEnabled: vi.fn() }));
 
 import MusicContestPage, { metadata } from "@/app/contests/music/page";
 import {
@@ -13,12 +15,14 @@ import {
   mediaUrl,
   type ContestQuestion,
 } from "@/lib/api";
+import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 import { makeContestQuestions, makeEmojiQuestions, makeMusicQuestions } from "./contest-fixtures";
 
 describe("Страница музыкального конкурса", () => {
   beforeEach(() => {
     vi.mocked(fetchContestQuestions).mockReset();
+    vi.mocked(isSlideModeEnabled).mockReturnValue(false);
   });
 
   it("задаёт заголовок страницы", () => {
@@ -39,6 +43,10 @@ describe("Страница музыкального конкурса", () => {
     expect(screen.getByRole("link", { name: "← Все конкурсы" })).toHaveAttribute(
       "href",
       "/contests",
+    );
+    expect(screen.getByRole("link", { name: "Режим показа" })).toHaveAttribute(
+      "href",
+      "/context-switcher",
     );
     expect(screen.getByText("Угадать песню по мелодии · 16 песен")).toBeInTheDocument();
     expect(
@@ -80,6 +88,34 @@ describe("Страница музыкального конкурса", () => {
     expect(
       screen.queryByRole("heading", { name: "Конкурс скоро откроется" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("по cookie show-slide=1 показывает один трек и переключает задания", async () => {
+    vi.mocked(isSlideModeEnabled).mockReturnValue(true);
+    vi.mocked(fetchContestQuestions).mockResolvedValue(makeMusicQuestions(3));
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const user = userEvent.setup();
+
+    render(await MusicContestPage());
+
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(document.querySelectorAll(".music-card")).toHaveLength(1);
+    expect(document.querySelectorAll("audio")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Мелодия №1" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Мелодия №2" })).not.toBeInTheDocument();
+    expect(screen.getByText("Задание 1 из 3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Далее →" }));
+
+    expect(screen.getByRole("heading", { name: "Мелодия №2" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Мелодия №1" })).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".music-card")).toHaveLength(1);
+    expect(document.querySelectorAll("audio")).toHaveLength(1);
+    expect(screen.getByLabelText("Название песни · мелодия №2")).toBeInTheDocument();
+    expect(screen.getByText("Задание 2 из 3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "← Назад" }));
+    expect(screen.getByRole("heading", { name: "Мелодия №1" })).toBeInTheDocument();
   });
 
   it("показывает «Конкурс скоро откроется» при 409 contest_not_ready", async () => {

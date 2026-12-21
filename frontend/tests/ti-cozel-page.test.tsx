@@ -1,19 +1,23 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, fetchContestQuestions: vi.fn() };
 });
+vi.mock("@/lib/slide-mode-server", () => ({ isSlideModeEnabled: vi.fn() }));
 
 import TiCozelContestPage, { metadata } from "@/app/contests/ti-cozel/page";
 import { ApiError, fetchContestQuestions } from "@/lib/api";
+import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 import { makeContestQuestions } from "./contest-fixtures";
 
 describe("Страница конкурса «Ти – козел. Крылатые фразы»", () => {
   beforeEach(() => {
     vi.mocked(fetchContestQuestions).mockReset();
+    vi.mocked(isSlideModeEnabled).mockReturnValue(false);
   });
 
   it("задаёт заголовок страницы", () => {
@@ -36,6 +40,10 @@ describe("Страница конкурса «Ти – козел. Крылат�
     expect(screen.getByRole("link", { name: "← Все конкурсы" })).toHaveAttribute(
       "href",
       "/contests",
+    );
+    expect(screen.getByRole("link", { name: "Режим показа" })).toHaveAttribute(
+      "href",
+      "/context-switcher",
     );
     expect(screen.getByText("Отгадать по картинке · 11 картинок")).toBeInTheDocument();
     expect(screen.getByText(/Впишите крылатую фразу/)).toBeInTheDocument();
@@ -61,6 +69,37 @@ describe("Страница конкурса «Ти – козел. Крылат�
     expect(screen.getAllByRole("button", { name: "Проверить" })).toHaveLength(11);
     expect(screen.getByRole("button", { name: "Сбросить прогресс" })).toBeInTheDocument();
     expect(screen.queryByText("Поздравляем!")).not.toBeInTheDocument();
+  });
+
+  it("по cookie show-slide=1 показывает одно задание и переключает его кнопками", async () => {
+    vi.mocked(isSlideModeEnabled).mockReturnValue(true);
+    vi.mocked(fetchContestQuestions).mockResolvedValue(makeContestQuestions(3));
+    const user = userEvent.setup();
+
+    render(await TiCozelContestPage());
+
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Задание №1" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Задание №2" })).not.toBeInTheDocument();
+    expect(screen.getByText("Задание 1 из 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "← Назад" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Далее →" }));
+
+    expect(screen.getByRole("heading", { name: "Задание №2" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Задание №1" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.getByText("Задание 2 из 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "← Назад" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Далее →" }));
+    expect(screen.getByRole("heading", { name: "Задание №3" })).toBeInTheDocument();
+    expect(screen.getByText("Задание 3 из 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Далее →" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "← Назад" }));
+    expect(screen.getByRole("heading", { name: "Задание №2" })).toBeInTheDocument();
+    expect(screen.getByText("Задание 2 из 3")).toBeInTheDocument();
   });
 
   it("показывает «Конкурс скоро откроется» при 409 contest_not_ready", async () => {

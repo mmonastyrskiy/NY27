@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
+import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
 import { MusicCard } from "@/components/music-card";
 import {
   isMusicContestQuestion,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/api";
 import { songsCountLabel } from "@/lib/contest-text";
 import { useContestState } from "@/lib/use-contest";
+import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 
 const CONTEST_SLUG = "music";
 const RESET_CONFIRM_MESSAGE =
@@ -17,17 +19,19 @@ const RESET_CONFIRM_MESSAGE =
 
 interface MusicContestProps {
   questions: ContestQuestion[];
+  slideshow?: boolean;
 }
 
 interface MusicContestContentProps {
   questions: MusicContestQuestion[];
+  slideshow: boolean;
 }
 
 /**
  * Клиентская часть музыкального конкурса: нейтральные карточки с плеером,
  * проверка названий песен на сервере и прогресс в localStorage.
  */
-export function MusicContest({ questions }: MusicContestProps) {
+export function MusicContest({ questions, slideshow = false }: MusicContestProps) {
   const musicQuestions = useMemo(
     () => questions.filter(isMusicContestQuestion),
     [questions],
@@ -37,10 +41,11 @@ export function MusicContest({ questions }: MusicContestProps) {
     return null;
   }
 
-  return <MusicContestContent questions={musicQuestions} />;
+  return <MusicContestContent questions={musicQuestions} slideshow={slideshow} />;
 }
 
-function MusicContestContent({ questions }: MusicContestContentProps) {
+function MusicContestContent({ questions, slideshow }: MusicContestContentProps) {
+  const taskListRef = useRef<HTMLUListElement>(null);
   const {
     solved,
     values,
@@ -54,6 +59,30 @@ function MusicContestContent({ questions }: MusicContestContentProps) {
     handleSubmit,
     handleReset,
   } = useContestState(questions, CONTEST_SLUG, RESET_CONFIRM_MESSAGE);
+  const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
+    questions,
+    slideshow,
+  );
+
+  const scrollToTasks = () => {
+    taskListRef.current?.scrollIntoView?.({ block: "start" });
+  };
+
+  const handlePreviousSlide = () => {
+    if (currentIndex <= 0) {
+      return;
+    }
+    goPrevious();
+    scrollToTasks();
+  };
+
+  const handleNextSlide = () => {
+    if (currentIndex >= total - 1) {
+      return;
+    }
+    goNext();
+    scrollToTasks();
+  };
 
   return (
     <div className="music-contest">
@@ -89,8 +118,13 @@ function MusicContestContent({ questions }: MusicContestContentProps) {
         </section>
       ) : null}
 
-      <ul className="contest-tasks music-tasks">
-        {questions.map((question) => {
+      <ul
+        ref={taskListRef}
+        className={`contest-tasks music-tasks${
+          slideshow ? " contest-tasks--slideshow" : ""
+        }`}
+      >
+        {visibleQuestions.map((question) => {
           const isSolved = Boolean(solved[question.id]);
           const isPending = Boolean(pending[question.id]);
           const itemFeedback = feedback[question.id];
@@ -183,6 +217,15 @@ function MusicContestContent({ questions }: MusicContestContentProps) {
           );
         })}
       </ul>
+
+      {slideshow ? (
+        <ContestSlideshowNav
+          current={currentIndex}
+          total={total}
+          onPrevious={handlePreviousSlide}
+          onNext={handleNextSlide}
+        />
+      ) : null}
 
       <div className="contest-reset">
         <button type="button" className="button button--ghost" onClick={handleReset}>

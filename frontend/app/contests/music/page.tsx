@@ -9,6 +9,7 @@ import {
   type ContestQuestion,
 } from "@/lib/api";
 import { songsCountLabel } from "@/lib/contest-text";
+import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ const CONTEST_TITLE = "Угадай МЕЕЕ-лодию";
 const CONTEST_SUBTITLE = "Угадать песню по мелодии";
 
 export default async function MusicContestPage() {
+  const slideshow = isSlideModeEnabled();
   let questions: ContestQuestion[] | null = null;
   let notReady = false;
   let loadError: string | null = null;
@@ -45,9 +47,14 @@ export default async function MusicContestPage() {
   return (
     <div className="page contest-page">
       <header className="contest-header">
-        <Link className="contest-back" href="/contests">
-          ← Все конкурсы
-        </Link>
+        <div className="contest-header__top">
+          <Link className="contest-back" href="/contests">
+            ← Все конкурсы
+          </Link>
+          <Link className="contest-header__mode-link" href="/context-switcher">
+            Режим показа
+          </Link>
+        </div>
         <p className="eyebrow">Конкурс №3 · Год Козы 2027</p>
         <h1 className="page-title contest-title">{CONTEST_TITLE}</h1>
         <p className="contest-subtitle">{subtitle}</p>
@@ -77,7 +84,7 @@ export default async function MusicContestPage() {
       ) : null}
 
       {musicQuestions && musicQuestions.length > 0 ? (
-        <MusicContest questions={musicQuestions} />
+        <MusicContest questions={musicQuestions} slideshow={slideshow} />
       ) : null}
     </div>
   );
