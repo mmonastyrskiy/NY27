@@ -273,7 +273,7 @@ def test_broken_manifest_does_not_break_contest_listing(settings: Settings) -> N
         assert [item["slug"] for item in response.json()] == ["ti-cozel"]
 
 
-def test_repository_manifest_contains_nine_agreed_questions_of_eleven() -> None:
+def test_repository_manifest_has_eleven_blank_questions() -> None:
     manifest_path = Path(__file__).resolve().parents[2] / "app" / "contests" / "ti-cozel.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
 
@@ -283,14 +283,13 @@ def test_repository_manifest_contains_nine_agreed_questions_of_eleven() -> None:
     assert payload["photo_folder"] == "ti-cozel"
     assert payload["question_count"] == 11
     assert [item["id"] for item in payload["questions"]] == [
-        f"q{number:02d}" for number in range(1, 10)
+        f"q{number:02d}" for number in range(1, 12)
     ]
     assert [item["file"] for item in payload["questions"]] == [
-        f"{number}.jpg" for number in range(1, 10)
+        f"{number}.jpg" for number in range(1, 12)
     ]
-    assert [item["answer"] for item in payload["questions"]] == ANSWER_TEXTS[:9]
-    assert "q10" not in {item["id"] for item in payload["questions"]}
-    assert "q11" not in {item["id"] for item in payload["questions"]}
+    assert [item["answer"] for item in payload["questions"]] == [""] * 11
+    assert all("accepted" not in item for item in payload["questions"])
 
 
 def test_repository_contest_is_listed_as_soon_with_eleven_planned_questions(
@@ -316,6 +315,36 @@ def test_repository_contest_is_listed_as_soon_with_eleven_planned_questions(
     )
     assert unknown_question.status_code == 404
     assert unknown_question.json()["code"] == "question_not_found"
+
+
+def test_manifest_with_blank_answers_stays_soon_even_when_all_images_exist(
+    settings: Settings,
+) -> None:
+    blank_questions = [
+        {"id": question["id"], "file": question["file"], "answer": ""}
+        for question in _questions(11)
+    ]
+    _write_manifest(settings, questions=blank_questions, question_count=11)
+    _write_images(settings, range(1, 12))
+
+    with TestClient(create_app(settings)) as client:
+        summary = ContestSummary.model_validate(client.get("/api/v1/contests").json()[0])
+        assert summary.question_count == 11
+        assert summary.status == "soon"
+        assert client.get("/api/v1/contests/ti-cozel/questions").status_code == 409
+
+    # Заполнили все ответы, кроме последнего, — конкурс всё ещё не готов.
+    almost_filled = _questions(11)
+    almost_filled[-1]["answer"] = ""
+    _write_manifest(settings, questions=almost_filled, question_count=11)
+    with TestClient(create_app(settings)) as client:
+        summary = ContestSummary.model_validate(client.get("/api/v1/contests").json()[0])
+        assert summary.status == "soon"
+
+    _write_manifest(settings, questions=_questions(11), question_count=11)
+    with TestClient(create_app(settings)) as client:
+        summary = ContestSummary.model_validate(client.get("/api/v1/contests").json()[0])
+        assert summary.status == "open"
 
 
 def test_normalize_answer() -> None:

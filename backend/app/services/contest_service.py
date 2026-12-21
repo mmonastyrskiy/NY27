@@ -95,9 +95,11 @@ def _find_question_media(
 
 
 def _is_open(db: Session, manifest: ContestManifest) -> bool:
-    """Конкурс открыт, только когда есть все вопросы и все их картинки."""
+    """Конкурс открыт, только когда все вопросы заполнены и все картинки на месте."""
 
     if manifest.total_questions == 0 or len(manifest.questions) != manifest.total_questions:
+        return False
+    if any(normalize_answer(question.answer) == "" for question in manifest.questions):
         return False
     return all(
         _find_question_media(db, manifest, question) is not None for question in manifest.questions

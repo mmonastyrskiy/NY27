@@ -16,10 +16,11 @@ class ContestManifestQuestion(BaseModel):
 
     id: str = Field(min_length=1)
     file: str = Field(min_length=1)
-    answer: str = Field(min_length=1)
+    # Пустая строка — заготовка: ответ ещё не заполнен организатором.
+    answer: str = ""
     accepted: list[str] = Field(default_factory=list)
 
-    @field_validator("id", "file", "answer")
+    @field_validator("id", "file")
     @classmethod
     def must_not_be_blank(cls, value: str) -> str:
         if not value.strip():

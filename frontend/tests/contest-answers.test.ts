@@ -39,8 +39,8 @@ describe("Правильные ответы не попадают во фрон�
     };
     const answers = manifest.questions
       .flatMap((question) => [question.answer, ...(question.accepted ?? [])])
+      .filter((answer) => answer.trim().length > 0)
       .map((answer) => answer.toLowerCase());
-    expect(answers.length).toBeGreaterThan(0);
     return answers;
   }
 
