@@ -1,0 +1,86 @@
+export type MediaKind = "photo" | "video";
+
+export interface MediaItem {
+  id: number;
+  filename: string;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  kind: MediaKind;
+  created_at: string;
+}
+
+const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
+  /\/+$/,
+  "",
+);
+
+// На сервере (SSR) в Docker используется внутреннее имя сервиса, в браузере — публичный URL.
+const SERVER_API_URL = (process.env.API_URL_INTERNAL ?? PUBLIC_API_URL).replace(/\/+$/, "");
+
+function getApiBaseUrl(): string {
+  return typeof window === "undefined" ? SERVER_API_URL : PUBLIC_API_URL;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // Тело может быть не JSON — ниже используем сообщение по умолчанию.
+  }
+
+  let detail = `Запрос не выполнен (HTTP ${response.status})`;
+  let code: string | undefined;
+  if (isRecord(payload)) {
+    if (typeof payload.detail === "string") {
+      detail = payload.detail;
+    }
+    if (typeof payload.code === "string") {
+      code = payload.code;
+    }
+  }
+  return new ApiError(detail, response.status, code);
+}
+
+export async function fetchMedia(): Promise<MediaItem[]> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/media`, { cache: "no-store" });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as MediaItem[];
+}
+
+export async function uploadMedia(kind: MediaKind, file: File): Promise<MediaItem> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/upload/${kind}`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as MediaItem;
+}
+
+export function mediaUrl(item: Pick<MediaItem, "kind" | "filename">): string {
+  return `${PUBLIC_API_URL}/api/v1/media/${item.kind}/${encodeURIComponent(item.filename)}`;
+}
