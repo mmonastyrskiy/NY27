@@ -849,7 +849,7 @@ def test_emoji_answer_check_returns_404_and_422_for_bad_requests(settings: Setti
             assert response.status_code == 422, payload
 
 
-def test_repository_emoji_manifest_has_seventeen_answers_and_blank_hints() -> None:
+def test_repository_emoji_manifest_has_seventeen_approved_hints_and_answers() -> None:
     manifest_path = Path(__file__).resolve().parents[2] / "app" / "contests" / "emoji.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
 
@@ -864,9 +864,8 @@ def test_repository_emoji_manifest_has_seventeen_answers_and_blank_hints() -> No
         f"q{number:02d}" for number in range(1, 18)
     ]
     assert [item["answer"] for item in payload["questions"]] == EMOJI_ANSWER_TEXTS
-    # Эмодзи-подсказки — черновик на согласовании, поэтому пока пустые и
-    # конкурс остаётся в статусе `soon`.
-    assert all(item["emoji"] == "" for item in payload["questions"])
+    assert [item["emoji"] for item in payload["questions"]] == EMOJI_HINTS
+    assert all(item["emoji"].strip() for item in payload["questions"])
     assert all("file" not in item for item in payload["questions"])
     accepted = {
         index: item["accepted"]
@@ -877,7 +876,7 @@ def test_repository_emoji_manifest_has_seventeen_answers_and_blank_hints() -> No
     assert ContestManifest.model_validate(payload).format == "emoji"
 
 
-def test_repository_emoji_contest_is_soon_until_hints_are_approved(
+def test_repository_emoji_contest_is_open_without_media(
     client: TestClient,
 ) -> None:
     emoji_summary = next(
@@ -888,15 +887,33 @@ def test_repository_emoji_contest_is_soon_until_hints_are_approved(
     assert emoji_summary.number == 2
     assert emoji_summary.format == "emoji"
     assert emoji_summary.question_count == 17
-    assert emoji_summary.status == "soon"
+    assert emoji_summary.status == "open"
 
-    not_ready = client.get("/api/v1/contests/emoji/questions")
-    assert not_ready.status_code == 409
-    assert not_ready.json()["code"] == "contest_not_ready"
+    questions_response = client.get("/api/v1/contests/emoji/questions")
+    assert questions_response.status_code == 200
+    payload = questions_response.json()
+    assert len(payload) == 17
+    assert [item["emoji"] for item in payload] == EMOJI_HINTS
+    assert [item["id"] for item in payload] == [f"q{number:02d}" for number in range(1, 18)]
+    assert [item["position"] for item in payload] == list(range(1, 18))
+    for item in payload:
+        assert set(item) == {"id", "position", "emoji"}
 
     answer_response = client.post(
         "/api/v1/contests/emoji/answers",
         json={"question_id": "q01", "answer": "Карнавальная ночь"},
     )
-    assert answer_response.status_code == 409
-    assert answer_response.json()["code"] == "contest_not_ready"
+    assert answer_response.status_code == 200
+    assert answer_response.json() == {
+        "question_id": "q01",
+        "correct": True,
+        "answer": "Карнавальная ночь",
+    }
+
+    accepted_response = client.post(
+        "/api/v1/contests/emoji/answers",
+        json={"question_id": "q14", "answer": "гарри потер"},
+    )
+    assert accepted_response.status_code == 200
+    assert accepted_response.json()["correct"] is True
+    assert accepted_response.json()["answer"] == "Гарри Поттер"
