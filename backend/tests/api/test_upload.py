@@ -19,6 +19,7 @@ def test_upload_photo_saves_file_and_metadata(client: TestClient, settings: Sett
     assert response.status_code == 201
     payload = response.json()
     assert payload["kind"] == "photo"
+    assert payload["folder"] == ""
     assert payload["original_name"] == "photo.jpg"
     assert payload["mime_type"] == "image/jpeg"
     assert payload["size"] == len(PHOTO_BYTES)

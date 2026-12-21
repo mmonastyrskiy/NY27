@@ -8,7 +8,8 @@ from . import models as _models  # noqa: F401  # регистрирует ORM-м
 from .api.v1.router import api_router
 from .core.config import APP_VERSION, Settings, get_settings
 from .core.exceptions import register_exception_handlers
-from .db.session import Base, create_database
+from .db.session import Base, create_database, ensure_media_schema
+from .services import media_service
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -21,6 +22,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         resolved_settings.ensure_storage_directories()
         Base.metadata.create_all(bind=engine)
+        ensure_media_schema(engine)
+        with session_factory() as session:
+            media_service.sync_media_from_storage(session, resolved_settings)
         try:
             yield
         finally:

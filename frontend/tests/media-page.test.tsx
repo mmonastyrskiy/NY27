@@ -17,6 +17,7 @@ import { fetchMedia, type MediaItem } from "@/lib/api";
 const PHOTO: MediaItem = {
   id: 1,
   filename: "8f2a1c0e.jpg",
+  folder: "",
   original_name: "snow.jpg",
   mime_type: "image/jpeg",
   size: 2048,
@@ -27,6 +28,7 @@ const PHOTO: MediaItem = {
 const VIDEO: MediaItem = {
   id: 2,
   filename: "c0ffee.mp4",
+  folder: "",
   original_name: "fireworks.mp4",
   mime_type: "video/mp4",
   size: 1048576,

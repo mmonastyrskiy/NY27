@@ -12,6 +12,7 @@ class MediaRead(BaseModel):
 
     id: int
     filename: str
+    folder: str
     original_name: str
     mime_type: str
     size: int

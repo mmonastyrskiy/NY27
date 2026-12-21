@@ -1,5 +1,7 @@
 import os
 import uuid
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import UploadFile
@@ -77,6 +79,7 @@ async def create_media(
 
         media = Media(
             filename=filename,
+            folder="",
             original_name=original_name,
             mime_type=mime_type,
             size=size,
@@ -99,17 +102,117 @@ def list_media(
     db: Session,
     *,
     kind: MediaKind | None = None,
+    folder: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> list[Media]:
-    """Вернуть медиафайлы от новых к старым с фильтром по виду."""
+    """Вернуть медиафайлы от новых к старым с фильтром по виду и папке.
+
+    `folder` задаёт папку относительно корня хранилища вида. В выборку попадают
+    файлы из неё и из всех вложенных папок; пустая строка выбирает только корень.
+    """
 
     statement = select(Media)
     if kind is not None:
         statement = statement.where(Media.kind == kind)
+    if folder is not None:
+        normalized_folder = normalize_folder(folder)
+        if normalized_folder:
+            statement = statement.where(
+                Media.filename.startswith(f"{normalized_folder}/", autoescape=True)
+            )
+        else:
+            statement = statement.where(Media.folder == "")
     statement = statement.order_by(Media.created_at.desc(), Media.id.desc())
     statement = statement.limit(limit).offset(offset)
     return list(db.scalars(statement).all())
+
+
+def normalize_folder(folder: str) -> str:
+    """Нормализовать путь папки относительно корня хранилища вида.
+
+    Принимает `/contest1/`, `contest1/sub` и обратные слеши, возвращает
+    `contest1` или `contest1/sub`. Пустая строка и `.` означают корень.
+    Сегменты `..` и пустые сегменты запрещены.
+    """
+
+    normalized = folder.replace("\\", "/").strip("/")
+    if normalized in ("", "."):
+        return ""
+    parts = normalized.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("Некорректный путь папки")
+    return "/".join(parts)
+
+
+def _iter_storage_files(directory: Path) -> Iterator[tuple[Path, str]]:
+    """Рекурсивно обойти файлы каталога, пропуская скрытые и внешние пути."""
+
+    root = directory.resolve()
+    for current_root, dirnames, filenames in os.walk(directory):
+        dirnames[:] = sorted(name for name in dirnames if not name.startswith("."))
+        current = Path(current_root)
+        for name in sorted(filenames):
+            if name.startswith("."):
+                continue
+            path = current / name
+            if not path.is_file():
+                continue
+            try:
+                path.resolve().relative_to(root)
+            except ValueError:
+                continue
+            yield path, path.relative_to(directory).as_posix()
+
+
+def sync_media_from_storage(db: Session, settings: Settings) -> list[Media]:
+    """Зарегистрировать в БД файлы из `video/` и `photo/` рекурсивно.
+
+    Вызывается при старте приложения, чтобы файлы, скопированные в каталоги
+    хранения вручную (включая вложенные папки вроде `photo/contest1/`),
+    становились доступны через API. Скрытые файлы и каталоги, файлы вне
+    хранилища и файлы с недопустимым расширением пропускаются. Уже известные
+    БД файлы не дублируются. Время создания берётся из mtime файла.
+    """
+
+    existing_filenames = set(db.scalars(select(Media.filename)).all())
+    added: list[Media] = []
+
+    for kind in ("photo", "video"):
+        directory = settings.upload_dir(kind)
+        if not directory.is_dir():
+            continue
+
+        allowed_for_kind = ALLOWED_MIME_TYPES[kind]
+        for path, relative_path in _iter_storage_files(directory):
+            if relative_path in existing_filenames:
+                continue
+
+            extension = path.suffix.lower().lstrip(".")
+            mime_types = allowed_for_kind.get(extension)
+            if not mime_types:
+                continue
+
+            stat = path.stat()
+            media = Media(
+                filename=relative_path,
+                folder=relative_path.rpartition("/")[0],
+                original_name=path.name,
+                mime_type=sorted(mime_types)[0],
+                size=stat.st_size,
+                kind=kind,
+                created_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC),
+            )
+            db.add(media)
+            existing_filenames.add(relative_path)
+            added.append(media)
+
+    if added:
+        db.commit()
+        for media in added:
+            db.refresh(media)
+
+    return added
 
 
 def get_media(db: Session, media_id: int) -> Media:
@@ -133,7 +236,10 @@ def get_media_file(
     if media is None:
         raise MediaNotFoundError("Медиафайл не найден")
 
-    path = settings.upload_dir(kind) / media.filename
+    directory = settings.upload_dir(kind).resolve()
+    path = (directory / media.filename).resolve()
+    if not path.is_relative_to(directory):
+        raise MediaNotFoundError("Медиафайл не найден")
     if not path.is_file():
         raise MediaNotFoundError("Файл отсутствует в хранилище")
     return path, media

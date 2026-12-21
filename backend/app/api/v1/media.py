@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 from fastapi.responses import FileResponse
+from pydantic import AfterValidator
 
 from ...core.config import MediaKind
 from ...schemas.media import MediaRead
@@ -11,20 +12,35 @@ from ..deps import AppSettings, DbSession
 router = APIRouter(prefix="/media", tags=["media"])
 
 
+def _normalize_folder_query(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return media_service.normalize_folder(value)
+
+
 @router.get("", response_model=list[MediaRead], summary="Список медиафайлов")
 def list_media_endpoint(
     db: DbSession,
     kind: MediaKind | None = None,
+    folder: Annotated[
+        str | None,
+        Query(
+            max_length=1024,
+            description="Папка относительно корня вида, включая вложенные; пустая — корень",
+        ),
+        AfterValidator(_normalize_folder_query),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[MediaRead]:
     """Вернуть метаданные медиафайлов от новых к старым.
 
-    Можно отфильтровать по виду (`kind=photo` или `kind=video`) и запросить
-    страницу через `limit` и `offset`.
+    Можно отфильтровать по виду (`kind=photo` или `kind=video`) и папке
+    (`folder=contest1` вернёт файлы из `contest1/` и всех её подпапок,
+    `folder=` — только корень). Страница запрашивается через `limit` и `offset`.
     """
 
-    items = media_service.list_media(db, kind=kind, limit=limit, offset=offset)
+    items = media_service.list_media(db, kind=kind, folder=folder, limit=limit, offset=offset)
     return [MediaRead.model_validate(item) for item in items]
 
 
@@ -39,7 +55,7 @@ def get_media_endpoint(
 
 
 @router.get(
-    "/{kind}/{filename}",
+    "/{kind}/{filename:path}",
     response_class=FileResponse,
     summary="Получить медиафайл",
     response_description="Содержимое файла",
@@ -50,7 +66,11 @@ def get_media_file_endpoint(
     db: DbSession,
     settings: AppSettings,
 ) -> FileResponse:
-    """Отдать физический файл из `video/` или `photo/` с корректным MIME-типом."""
+    """Отдать физический файл из `video/` или `photo/` с корректным MIME-типом.
+
+    `filename` — путь относительно корня вида, например `uuid.jpg` или
+    `contest1/uuid.jpg`.
+    """
 
     path, media = media_service.get_media_file(db, settings, kind=kind, filename=filename)
     return FileResponse(
