@@ -18,6 +18,28 @@ export interface MediaQuery {
   offset?: number;
 }
 
+export type ContestStatus = "open" | "soon";
+
+export interface ContestSummary {
+  slug: string;
+  title: string;
+  subtitle: string;
+  question_count: number;
+  status: ContestStatus;
+}
+
+export interface ContestQuestion {
+  id: string;
+  position: number;
+  image: MediaItem;
+}
+
+export interface AnswerResult {
+  question_id: string;
+  correct: boolean;
+  answer?: string;
+}
+
 const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
   /\/+$/,
   "",
@@ -103,6 +125,46 @@ export async function uploadMedia(kind: MediaKind, file: File): Promise<MediaIte
     throw await toApiError(response);
   }
   return (await response.json()) as MediaItem;
+}
+
+export async function fetchContests(): Promise<ContestSummary[]> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/contests`, {
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as ContestSummary[];
+}
+
+export async function fetchContestQuestions(slug: string): Promise<ContestQuestion[]> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/contests/${encodeURIComponent(slug)}/questions`,
+    { cache: "no-store" },
+  );
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as ContestQuestion[];
+}
+
+export async function submitContestAnswer(
+  slug: string,
+  questionId: string,
+  answer: string,
+): Promise<AnswerResult> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/contests/${encodeURIComponent(slug)}/answers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question_id: questionId, answer }),
+    },
+  );
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as AnswerResult;
 }
 
 export function mediaUrl(item: Pick<MediaItem, "kind" | "filename">): string {

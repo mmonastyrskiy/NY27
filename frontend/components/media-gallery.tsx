@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { PlayIcon } from "@/components/icons";
+import { ImageLightbox } from "@/components/image-lightbox";
 import { VideoPlayerModal } from "@/components/video-player-modal";
 import { mediaUrl, type MediaItem } from "@/lib/api";
 import { formatDateTime, formatFileSize } from "@/lib/format";
@@ -29,7 +30,9 @@ function MediaDate({ iso }: { iso: string }) {
 
 export function MediaGallery({ items }: MediaGalleryProps) {
   const [activeVideo, setActiveVideo] = useState<MediaItem | null>(null);
+  const [activeImage, setActiveImage] = useState<MediaItem | null>(null);
   const closeVideo = useCallback(() => setActiveVideo(null), []);
+  const closeImage = useCallback(() => setActiveImage(null), []);
 
   return (
     <section className="gallery-section" aria-labelledby="gallery-title">
@@ -53,10 +56,19 @@ export function MediaGallery({ items }: MediaGalleryProps) {
             return (
               <li key={item.id} className="media-card">
                 {item.kind === "photo" ? (
-                  <div className="media-preview">
+                  <button
+                    type="button"
+                    className="media-preview media-preview--photo"
+                    onClick={() => setActiveImage(item)}
+                    aria-label={`Открыть фото «${item.original_name}»`}
+                    aria-haspopup="dialog"
+                  >
                     <span className="media-kind">Фото</span>
                     <img src={url} alt={item.original_name} loading="lazy" />
-                  </div>
+                    <span className="media-preview__zoom" aria-hidden="true">
+                      Увеличить
+                    </span>
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -95,6 +107,14 @@ export function MediaGallery({ items }: MediaGalleryProps) {
       )}
 
       {activeVideo ? <VideoPlayerModal item={activeVideo} onClose={closeVideo} /> : null}
+      {activeImage ? (
+        <ImageLightbox
+          src={mediaUrl(activeImage)}
+          alt={activeImage.original_name}
+          title={activeImage.original_name}
+          onClose={closeImage}
+        />
+      ) : null}
     </section>
   );
 }

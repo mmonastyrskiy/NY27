@@ -31,6 +31,21 @@ class MediaNotFoundError(AppError):
     code = "media_not_found"
 
 
+class ContestNotFoundError(AppError):
+    status_code = status.HTTP_404_NOT_FOUND
+    code = "contest_not_found"
+
+
+class ContestQuestionNotFoundError(AppError):
+    status_code = status.HTTP_404_NOT_FOUND
+    code = "question_not_found"
+
+
+class ContestNotReadyError(AppError):
+    status_code = status.HTTP_409_CONFLICT
+    code = "contest_not_ready"
+
+
 async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,

@@ -1,29 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ContestCard } from "@/components/contest-card";
 import { GoatEmblem } from "@/components/goat-emblem";
 import { ArrowRightIcon, SnowflakeIcon } from "@/components/icons";
+import { fetchContests, type ContestSummary } from "@/lib/api";
+import { contestDisplayTitle, picturesCountLabel } from "@/lib/contest-text";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Конкурсы",
 };
 
-const SEASON_STEPS = [
-  {
-    title: "Темы конкурсов",
-    text: "Скоро объявим номинации зимнего сезона.",
-  },
-  {
-    title: "Приём работ",
-    text: "Здесь появятся условия участия и форма заявки.",
-  },
-  {
-    title: "Итоги сезона",
-    text: "Голосование и имена победителей — впереди.",
-  },
-];
+export default async function ContestsPage() {
+  let contests: ContestSummary[] = [];
+  let loadError: string | null = null;
 
-export default function ContestsPage() {
+  try {
+    contests = await fetchContests();
+  } catch (error: unknown) {
+    loadError = error instanceof Error ? error.message : "Не удалось получить список конкурсов";
+  }
+
+  const firstContest = contests[0];
+
   return (
     <div className="page contests-page">
       <section className="contests-hero" aria-labelledby="contests-hero-title">
@@ -39,16 +40,19 @@ export default function ContestsPage() {
           </h1>
 
           <p className="lead">
-            Совсем скоро здесь откроются новогодние конкурсы NY27. А пока загляните в
-            медиатеку — загружайте любимые фото и видео и вдохновляйтесь зимним настроением.
+            Первый конкурс сезона уже на сайте: отгадайте крылатые фразы по картинкам. А в
+            медиатеке по-прежнему можно сохранить любимые зимние фото и видео.
           </p>
 
           <div className="contests-hero__actions">
-            <Link className="button button--gold" href="/media">
-              Открыть медиатеку
+            <Link className="button button--gold" href="/contests/ti-cozel">
+              Открыть первый конкурс
               <ArrowRightIcon width={18} height={18} />
             </Link>
-            <a className="button button--ghost" href="#coming-soon">
+            <Link className="button button--ghost" href="/media">
+              Открыть медиатеку
+            </Link>
+            <a className="button button--ghost" href="#contests-season">
               О конкурсах
             </a>
           </div>
@@ -59,8 +63,16 @@ export default function ContestsPage() {
               <span>Год Козы по восточному календарю</span>
             </li>
             <li>
-              <strong>Скоро</strong>
-              <span>Открытие приёма работ</span>
+              <strong>
+                {firstContest
+                  ? picturesCountLabel(firstContest.question_count)
+                  : "Первый конкурс"}
+              </strong>
+              <span>
+                {firstContest
+                  ? contestDisplayTitle(firstContest.title)
+                  : "Конкурсы сезона уже на сайте"}
+              </span>
             </li>
           </ul>
         </div>
@@ -98,40 +110,37 @@ export default function ContestsPage() {
         </svg>
       </section>
 
-      <section id="coming-soon" className="coming-soon" aria-labelledby="coming-soon-title">
-        <div className="coming-soon__header">
+      <section
+        id="contests-season"
+        className="contests-season"
+        aria-labelledby="contests-season-title"
+      >
+        <div className="contests-season__header">
           <div>
             <p className="eyebrow">Конкурсы</p>
-            <h2 id="coming-soon-title" className="section-title">
-              Первый сезон уже готовится
+            <h2 id="contests-season-title" className="section-title">
+              Конкурсы сезона
             </h2>
           </div>
-          <span className="status-pill">
-            <span className="status-pill__dot" aria-hidden="true" />
-            В подготовке
-          </span>
         </div>
 
-        <p className="coming-soon__text">
-          Мы готовим новогодние конкурсы: темы, условия участия и приём работ появятся в
-          этом разделе. Пока здесь только заготовка — зато медиатека уже ждёт ваши зимние
-          кадры.
-        </p>
+        {loadError ? (
+          <p className="notice notice-error" role="alert">
+            Не удалось загрузить конкурсы: {loadError}
+          </p>
+        ) : null}
 
-        <ul className="coming-soon__grid">
-          {SEASON_STEPS.map((step, index) => (
-            <li key={step.title} className="coming-soon__card">
-              <span className="coming-soon__num">{String(index + 1).padStart(2, "0")}</span>
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-            </li>
-          ))}
-        </ul>
+        {!loadError && contests.length === 0 ? (
+          <p className="notice">Первый конкурс появится здесь совсем скоро.</p>
+        ) : null}
 
-        <p className="coming-soon__hint">
-          Материалы для будущих заявок уже можно загрузить в{" "}
-          <Link href="/media">Медиатеку</Link>.
-        </p>
+        {contests.length > 0 ? (
+          <ul className="season-contests">
+            {contests.map((contest, index) => (
+              <ContestCard key={contest.slug} contest={contest} index={index} />
+            ))}
+          </ul>
+        ) : null}
       </section>
     </div>
   );

@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./resources/app.db"
     upload_video_dir: Path = Path("./video")
     upload_photo_dir: Path = Path("./photo")
+    # Каталог с JSON-манифестами конкурсов. По умолчанию — `app/contests`
+    # рядом с кодом, поэтому путь не зависит от текущей рабочей директории.
+    contests_dir: Path = Path(__file__).resolve().parent.parent / "contests"
     max_upload_size_mb: int = Field(default=100, gt=0)
     cors_origins: str = "http://localhost:3000"
 
