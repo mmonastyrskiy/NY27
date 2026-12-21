@@ -8,13 +8,8 @@ const frontendRoot =
   path.basename(workingDirectory) === "frontend"
     ? workingDirectory
     : path.join(workingDirectory, "frontend");
-const manifestPath = path.resolve(
-  frontendRoot,
-  "..",
-  "backend",
-  "app",
-  "contests",
-  "ti-cozel.json",
+const manifestPaths = ["ti-cozel.json", "emoji.json"].map((name) =>
+  path.resolve(frontendRoot, "..", "backend", "app", "contests", name),
 );
 const binaryExtensions = /\.(?:woff2?|ttf|otf|png|jpe?g|gif|webp|ico|mp4|webm)$/i;
 
@@ -34,14 +29,19 @@ async function collectFiles(directory: string): Promise<string[]> {
 
 describe("Правильные ответы не попадают во фронтенд", () => {
   async function loadAnswers(): Promise<string[]> {
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-      questions: Array<{ answer: string; accepted?: string[] }>;
-    };
-    const answers = manifest.questions
-      .flatMap((question) => [question.answer, ...(question.accepted ?? [])])
-      .filter((answer) => answer.trim().length > 0)
-      .map((answer) => answer.toLowerCase());
-    return answers;
+    const answers: string[] = [];
+    for (const manifestPath of manifestPaths) {
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        questions: Array<{ answer: string; accepted?: string[] }>;
+      };
+      answers.push(
+        ...manifest.questions
+          .flatMap((question) => [question.answer, ...(question.accepted ?? [])])
+          .filter((answer) => answer.trim().length > 0)
+          .map((answer) => answer.toLowerCase()),
+      );
+    }
+    return [...new Set(answers)];
   }
 
   async function expectNoAnswers(files: string[], answers: string[]): Promise<void> {
@@ -57,7 +57,7 @@ describe("Правильные ответы не попадают во фрон�
     }
   }
 
-  it("исходники app, components, lib и public не содержат фраз из манифеста", async () => {
+  it("исходники app, components, lib и public не содержат ответов из обоих манифестов", async () => {
     const answers = await loadAnswers();
 
     const directories = ["app", "components", "lib", "public"].map((name) =>
@@ -69,7 +69,7 @@ describe("Правильные ответы не попадают во фрон�
     await expectNoAnswers(files, answers);
   });
 
-  it("собранный JS-бандл Next.js не содержит фраз из манифеста", async () => {
+  it("собранный JS-бандл Next.js не содержит ответов из обоих манифестов", async () => {
     const answers = await loadAnswers();
     const staticDirectory = path.join(frontendRoot, ".next", "static");
     let files: string[];

@@ -5,7 +5,11 @@ import { ContestCard } from "@/components/contest-card";
 import { GoatEmblem } from "@/components/goat-emblem";
 import { ArrowRightIcon, SnowflakeIcon } from "@/components/icons";
 import { fetchContests, type ContestSummary } from "@/lib/api";
-import { contestDisplayTitle, picturesCountLabel } from "@/lib/contest-text";
+import {
+  contestsWord,
+  picturesCountLabel,
+  riddlesCountLabel,
+} from "@/lib/contest-text";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +27,29 @@ export default async function ContestsPage() {
     loadError = error instanceof Error ? error.message : "Не удалось получить список конкурсов";
   }
 
-  const firstContest = contests[0];
+  const hasContests = contests.length > 0;
+  const pictureTotal = contests.reduce(
+    (total, contest) =>
+      contest.format === "image" ? total + contest.question_count : total,
+    0,
+  );
+  const riddlesTotal = contests.reduce(
+    (total, contest) =>
+      contest.format === "emoji" ? total + contest.question_count : total,
+    0,
+  );
+  const questionSummary = [
+    pictureTotal > 0 ? picturesCountLabel(pictureTotal) : null,
+    riddlesTotal > 0 ? riddlesCountLabel(riddlesTotal) : null,
+  ]
+    .filter((value): value is string => value !== null)
+    .join(" и ");
+  const seasonFactTitle = hasContests
+    ? `${contests.length} ${contestsWord(contests.length)}`
+    : "Первый конкурс";
+  const seasonFactText = hasContests
+    ? questionSummary || "Задания конкурсов сезона"
+    : "Конкурсы сезона уже на сайте";
 
   return (
     <div className="page contests-page">
@@ -40,17 +66,20 @@ export default async function ContestsPage() {
           </h1>
 
           <p className="lead">
-            Первый конкурс сезона уже на сайте: отгадайте крылатые фразы по картинкам. А в
+            В сезоне два конкурса: крылатые фразы по картинкам и новогоднее кино по эмодзи. А в
             медиатеке по-прежнему можно сохранить любимые зимние фото и видео.
           </p>
 
           <div className="contests-hero__actions">
-            <Link className="button button--gold" href="/contests/ti-cozel">
-              Открыть первый конкурс
+            <Link className="button button--gold" href="/contests/emoji">
+              Открыть второй конкурс
               <ArrowRightIcon width={18} height={18} />
             </Link>
+            <Link className="button button--ghost" href="/contests/ti-cozel">
+              Первый конкурс
+            </Link>
             <Link className="button button--ghost" href="/media">
-              Открыть медиатеку
+              Медиатека
             </Link>
             <a className="button button--ghost" href="#contests-season">
               О конкурсах
@@ -63,16 +92,8 @@ export default async function ContestsPage() {
               <span>Год Козы по восточному календарю</span>
             </li>
             <li>
-              <strong>
-                {firstContest
-                  ? picturesCountLabel(firstContest.question_count)
-                  : "Первый конкурс"}
-              </strong>
-              <span>
-                {firstContest
-                  ? contestDisplayTitle(firstContest.title)
-                  : "Конкурсы сезона уже на сайте"}
-              </span>
+              <strong>{seasonFactTitle}</strong>
+              <span>{seasonFactText}</span>
             </li>
           </ul>
         </div>
@@ -136,8 +157,8 @@ export default async function ContestsPage() {
 
         {contests.length > 0 ? (
           <ul className="season-contests">
-            {contests.map((contest, index) => (
-              <ContestCard key={contest.slug} contest={contest} index={index} />
+            {contests.map((contest) => (
+              <ContestCard key={contest.slug} contest={contest} />
             ))}
           </ul>
         ) : null}

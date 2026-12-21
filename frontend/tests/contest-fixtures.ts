@@ -1,14 +1,51 @@
-import type { ContestQuestion, ContestSummary, MediaItem } from "@/lib/api";
+import type {
+  ContestSummary,
+  EmojiContestQuestion,
+  ImageContestQuestion,
+  MediaItem,
+} from "@/lib/api";
 
 export const CONTEST_SUMMARY: ContestSummary = {
   slug: "ti-cozel",
+  number: 1,
+  format: "image",
   title: "Ти – козел. Крылатые фразы.",
   subtitle: "Отгадать по картинке (11шт)",
   question_count: 11,
   status: "soon",
 };
 
-export function makeContestQuestions(count = 11): ContestQuestion[] {
+export const EMOJI_CONTEST_SUMMARY: ContestSummary = {
+  slug: "emoji",
+  number: 2,
+  format: "emoji",
+  title: "Новогоднее кино по смайликам",
+  subtitle: "Угадать по смайликам название новогоднего кино или мультфильмов (17шт)",
+  question_count: 17,
+  status: "open",
+};
+
+export const EMOJI_HINTS = [
+  "🎭 🌙",
+  "❄️ 👴",
+  "❄️ 👑",
+  "1️⃣ 2️⃣ 📅",
+  "❄️ 👧",
+  "🌙 🏡",
+  "🧙‍♂️ ✨",
+  "📱 🎄",
+  "🎄 🎄 🎄",
+  "🥈 ⛸️",
+  "🛁 ✈️ 🍾",
+  "🌰 🪖",
+  "3️⃣ 🌰 👸",
+  "⚡ 👓 🧙‍♂️",
+  "🚂 ❄️ 🌌",
+  "❄️ ❤️",
+  "👑 ⏳ 🔄",
+];
+
+export function makeContestQuestions(count = 11): ImageContestQuestion[] {
   return Array.from({ length: count }, (_, index) => {
     const position = index + 1;
     const id = `q${String(position).padStart(2, "0")}`;
@@ -23,5 +60,16 @@ export function makeContestQuestions(count = 11): ContestQuestion[] {
       created_at: "2027-01-01T00:00:00Z",
     };
     return { id, position, image };
+  });
+}
+
+export function makeEmojiQuestions(count = 17): EmojiContestQuestion[] {
+  return Array.from({ length: count }, (_, index) => {
+    const position = index + 1;
+    return {
+      id: `q${String(position).padStart(2, "0")}`,
+      position,
+      emoji: EMOJI_HINTS[index % EMOJI_HINTS.length],
+    };
   });
 }

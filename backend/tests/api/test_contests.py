@@ -2,11 +2,13 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.main import create_app
-from app.schemas.contest import ContestQuestion, ContestSummary
+from app.schemas.contest import ContestManifest, ContestQuestion, ContestSummary
 from app.services.contest_service import normalize_answer
 
 PHOTO_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF-ny27-contest"
@@ -24,6 +26,56 @@ ANSWER_TEXTS = [
     "козел на новогодней елке",
     "рогатый снеговик",
 ]
+
+EMOJI_ANSWER_TEXTS = [
+    "Карнавальная ночь",
+    "Морозко",
+    "Снежная королева",
+    "12 месяцев",
+    "Снегурочка",
+    "Вечера на хуторе близ Диканьки",
+    "Чародеи",
+    "Тариф новогодний",
+    "Ёлки",
+    "Серебряные коньки",
+    "Ирония судьбы, или С лёгким паром!",
+    "Щелкунчик",
+    "Три орешка для Золушки",
+    "Гарри Поттер",
+    "Полярный экспресс",
+    "Холодное сердце",
+    "Иван Васильевич меняет профессию",
+]
+
+EMOJI_ACCEPTED: dict[int, list[str]] = {
+    4: ["двенадцать месяцев"],
+    11: ["ирония судьбы"],
+    13: ["три орешка золушки"],
+    14: ["гарри потер"],
+}
+
+EMOJI_HINTS = [
+    "🎭 🌙",
+    "❄️ 👴",
+    "❄️ 👑",
+    "1️⃣ 2️⃣ 📅",
+    "❄️ 👧",
+    "🌙 🏡",
+    "🧙‍♂️ ✨",
+    "📱 🎄",
+    "🎄 🎄 🎄",
+    "🥈 ⛸️",
+    "🛁 ✈️ 🍾",
+    "🌰 🪖",
+    "3️⃣ 🌰 👸",
+    "⚡ 👓 🧙‍♂️",
+    "🚂 ❄️ 🌌",
+    "❄️ ❤️",
+    "👑 ⏳ 🔄",
+]
+
+EMOJI_TITLE = "Новогоднее кино по смайликам"
+EMOJI_SUBTITLE = "Угадать по смайликам название новогоднего кино или мультфильмов (17шт)"
 
 
 def _questions(
@@ -50,9 +102,12 @@ def _write_manifest(
     *,
     questions: list[dict[str, object]],
     question_count: int | None = 11,
+    number: int = 1,
 ) -> None:
     payload: dict[str, object] = {
         "slug": "ti-cozel",
+        "number": number,
+        "format": "image",
         "title": "Ти – козел. Крылатые фразы.",
         "subtitle": "Отгадать по картинке (11шт)",
         "photo_folder": "ti-cozel",
@@ -62,6 +117,54 @@ def _write_manifest(
         payload["question_count"] = question_count
     settings.contests_dir.mkdir(parents=True, exist_ok=True)
     (settings.contests_dir / "ti-cozel.json").write_text(
+        json.dumps(payload, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def _emoji_questions(count: int = 17) -> list[dict[str, object]]:
+    result: list[dict[str, object]] = []
+    for number in range(1, count + 1):
+        question: dict[str, object] = {
+            "id": f"q{number:02d}",
+            "emoji": EMOJI_HINTS[number - 1],
+            "answer": EMOJI_ANSWER_TEXTS[number - 1],
+        }
+        if number in EMOJI_ACCEPTED:
+            question["accepted"] = EMOJI_ACCEPTED[number]
+        result.append(question)
+    return result
+
+
+def _emoji_payload(
+    questions: list[dict[str, object]] | None = None,
+    *,
+    number: int = 2,
+    question_count: int | None = 17,
+) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "slug": "emoji",
+        "number": number,
+        "format": "emoji",
+        "title": EMOJI_TITLE,
+        "subtitle": EMOJI_SUBTITLE,
+        "questions": _emoji_questions() if questions is None else questions,
+    }
+    if question_count is not None:
+        payload["question_count"] = question_count
+    return payload
+
+
+def _write_emoji_manifest(
+    settings: Settings,
+    *,
+    questions: list[dict[str, object]] | None = None,
+    question_count: int | None = 17,
+    number: int = 2,
+) -> None:
+    payload = _emoji_payload(questions, number=number, question_count=question_count)
+    settings.contests_dir.mkdir(parents=True, exist_ok=True)
+    (settings.contests_dir / "emoji.json").write_text(
         json.dumps(payload, ensure_ascii=False),
         encoding="utf-8",
     )
@@ -82,10 +185,15 @@ def test_contest_is_soon_until_all_questions_are_in_manifest(settings: Settings)
     with TestClient(create_app(settings)) as client:
         response = client.get("/api/v1/contests")
         assert response.status_code == 200
-        summaries = [ContestSummary.model_validate(item) for item in response.json()]
-        assert len(summaries) == 1
-        summary = summaries[0]
+        summaries = {
+            item.slug: item
+            for item in (ContestSummary.model_validate(entry) for entry in response.json())
+        }
+        assert list(summaries) == ["ti-cozel", "emoji"]
+        summary = summaries["ti-cozel"]
         assert summary.slug == "ti-cozel"
+        assert summary.number == 1
+        assert summary.format == "image"
         assert summary.title == "Ти – козел. Крылатые фразы."
         assert summary.subtitle == "Отгадать по картинке (11шт)"
         assert summary.question_count == 11
@@ -108,7 +216,11 @@ def test_contest_is_soon_until_all_questions_are_in_manifest(settings: Settings)
     # Добавили недостающие вопросы манифеста — конкурс открывается.
     _write_manifest(settings, questions=_questions(11), question_count=11)
     with TestClient(create_app(settings)) as client:
-        summary = ContestSummary.model_validate(client.get("/api/v1/contests").json()[0])
+        summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "ti-cozel"
+        )
         assert summary.status == "open"
 
         questions_response = client.get("/api/v1/contests/ti-cozel/questions")
@@ -143,6 +255,7 @@ def test_open_contest_questions_expose_media_metadata_without_answers(
         first = ContestQuestion.model_validate(payload[0])
         assert first.id == "q01"
         assert first.position == 1
+        assert first.image is not None
         assert first.image.kind == "photo"
         assert first.image.filename == "ti-cozel/1.jpg"
         assert first.image.folder == "ti-cozel"
@@ -271,7 +384,7 @@ def test_broken_manifest_does_not_break_contest_listing(settings: Settings) -> N
     with TestClient(create_app(settings)) as client:
         response = client.get("/api/v1/contests")
         assert response.status_code == 200
-        assert [item["slug"] for item in response.json()] == ["ti-cozel"]
+        assert [item["slug"] for item in response.json()] == ["ti-cozel", "emoji"]
 
 
 def test_repository_manifest_has_nine_filled_questions() -> None:
@@ -279,6 +392,8 @@ def test_repository_manifest_has_nine_filled_questions() -> None:
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     assert payload["slug"] == "ti-cozel"
+    assert payload["number"] == 1
+    assert payload["format"] == "image"
     assert payload["title"] == "Ти – козел. Крылатые фразы."
     assert payload["subtitle"] == "Отгадать по картинке (9шт)"
     assert payload["photo_folder"] == "ti-cozel"
@@ -308,10 +423,15 @@ def test_repository_contest_is_soon_until_images_are_registered(client: TestClie
     response = client.get("/api/v1/contests")
 
     assert response.status_code == 200
-    summaries = [ContestSummary.model_validate(item) for item in response.json()]
-    assert len(summaries) == 1
-    summary = summaries[0]
+    summaries = {
+        item.slug: item
+        for item in (ContestSummary.model_validate(entry) for entry in response.json())
+    }
+    assert list(summaries) == ["ti-cozel", "emoji"]
+    summary = summaries["ti-cozel"]
     assert summary.slug == "ti-cozel"
+    assert summary.number == 1
+    assert summary.format == "image"
     assert summary.title == "Ти – козел. Крылатые фразы."
     assert summary.subtitle == "Отгадать по картинке (9шт)"
     assert summary.question_count == 9
@@ -353,13 +473,17 @@ def test_repository_contest_opens_with_committed_images(settings: Settings) -> N
             f"q{number:02d}" for number in range(1, 10)
         ]
         assert [question.position for question in questions] == list(range(1, 10))
-        assert [question.image.filename for question in questions] == [
+        images = [question.image for question in questions if question.image is not None]
+        assert len(images) == 9
+        assert [image.filename for image in images] == [
             f"ti-cozel/{number}.jpg" for number in range(1, 10)
         ]
         for item in questions_response.json():
             assert set(item) == {"id", "position", "image"}
 
-        first_image = client.get(f"/api/v1/media/photo/{questions[0].image.filename}")
+        first_question_image = questions[0].image
+        assert first_question_image is not None
+        first_image = client.get(f"/api/v1/media/photo/{first_question_image.filename}")
         assert first_image.status_code == 200
         assert first_image.headers["content-type"] == "image/jpeg"
         assert first_image.content
@@ -423,3 +547,373 @@ def test_normalize_answer() -> None:
     assert normalize_answer("  Козёл   отпущения! ") == "козел отпущения"
     assert normalize_answer("ЁЛКА, «ёжик» — всё!") == "елка ежик все"
     assert normalize_answer("!!!") == ""
+
+
+def _image_payload(
+    questions: list[dict[str, object]] | None = None,
+    *,
+    number: int = 1,
+) -> dict[str, object]:
+    return {
+        "slug": "ti-cozel",
+        "number": number,
+        "format": "image",
+        "title": "Ти – козел. Крылатые фразы.",
+        "subtitle": "Отгадать по картинке (11шт)",
+        "photo_folder": "ti-cozel",
+        "question_count": 11,
+        "questions": _questions(11) if questions is None else questions,
+    }
+
+
+def test_emoji_manifest_is_valid_without_photo_folder_and_file() -> None:
+    manifest = ContestManifest.model_validate(_emoji_payload())
+
+    assert manifest.slug == "emoji"
+    assert manifest.number == 2
+    assert manifest.format == "emoji"
+    assert manifest.photo_folder is None
+    assert manifest.question_count == 17
+    assert len(manifest.questions) == 17
+    assert all(question.file == "" for question in manifest.questions)
+    assert all(question.emoji for question in manifest.questions)
+
+    # Черновик: пустой emoji — валидный манифест, просто конкурс ещё не открыт.
+    draft = _emoji_questions()
+    draft[0]["emoji"] = ""
+    draft[1]["emoji"] = "   "
+    manifest_with_drafts = ContestManifest.model_validate(_emoji_payload(draft))
+    assert manifest_with_drafts.questions[0].emoji == ""
+    assert manifest_with_drafts.questions[1].emoji == "   "
+
+
+def test_manifest_validation_rejects_wrong_format_mix() -> None:
+    bad_format = _emoji_payload()
+    bad_format["format"] = "video"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(bad_format)
+
+    with_photo_folder = _emoji_payload()
+    with_photo_folder["photo_folder"] = "emoji"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(with_photo_folder)
+
+    with_file = _emoji_questions()
+    with_file[0]["file"] = "1.jpg"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_emoji_payload(with_file))
+
+    bad_number = _emoji_payload()
+    bad_number["number"] = 0
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(bad_number)
+
+    with_emoji = _questions(11)
+    with_emoji[0]["emoji"] = "🎭"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_image_payload(with_emoji))
+
+    without_photo_folder = _image_payload()
+    del without_photo_folder["photo_folder"]
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(without_photo_folder)
+
+    without_file = _questions(11)
+    del without_file[0]["file"]
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_image_payload(without_file))
+
+
+def test_contest_list_contains_both_contests_sorted_by_number(client: TestClient) -> None:
+    response = client.get("/api/v1/contests")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [item["slug"] for item in payload] == ["ti-cozel", "emoji"]
+    assert [(item["number"], item["format"]) for item in payload] == [
+        (1, "image"),
+        (2, "emoji"),
+    ]
+    assert len({item["number"] for item in payload}) == 2
+    emoji_summary = payload[1]
+    assert emoji_summary["title"] == EMOJI_TITLE
+    assert emoji_summary["subtitle"] == EMOJI_SUBTITLE
+    assert emoji_summary["question_count"] == 17
+
+
+def test_contest_list_sort_is_independent_of_file_names(settings: Settings) -> None:
+    # Файл emoji.json читается раньше ti-cozel.json, но номера расставляют
+    # конкурсы в обратном порядке — сортировка идёт по `number`.
+    _write_emoji_manifest(settings, number=1)
+    _write_manifest(settings, questions=_questions(11), number=2)
+
+    with TestClient(create_app(settings)) as client:
+        payload = client.get("/api/v1/contests").json()
+
+    assert [item["slug"] for item in payload] == ["emoji", "ti-cozel"]
+    assert [item["number"] for item in payload] == [1, 2]
+
+
+def test_manifest_with_duplicate_number_is_skipped(settings: Settings) -> None:
+    # emoji.json читается первым и занимает номер 2; ti-cozel с тем же номером
+    # считается некорректным и не ломает список.
+    _write_manifest(settings, questions=_questions(11), number=2)
+
+    with TestClient(create_app(settings)) as client:
+        response = client.get("/api/v1/contests")
+        assert response.status_code == 200
+        assert [item["slug"] for item in response.json()] == ["emoji"]
+
+
+def test_open_emoji_contest_returns_questions_without_media(settings: Settings) -> None:
+    _write_emoji_manifest(settings)
+    assert not settings.upload_photo_dir.exists()
+
+    with TestClient(create_app(settings)) as client:
+        list_response = client.get("/api/v1/contests")
+        emoji_summary = next(
+            ContestSummary.model_validate(item)
+            for item in list_response.json()
+            if item["slug"] == "emoji"
+        )
+        assert emoji_summary.number == 2
+        assert emoji_summary.format == "emoji"
+        assert emoji_summary.question_count == 17
+        assert emoji_summary.status == "open"
+
+        response = client.get("/api/v1/contests/emoji/questions")
+        assert response.status_code == 200
+        payload = response.json()
+        assert len(payload) == 17
+        assert [item["id"] for item in payload] == [f"q{number:02d}" for number in range(1, 18)]
+        assert [item["position"] for item in payload] == list(range(1, 18))
+        assert [item["emoji"] for item in payload] == EMOJI_HINTS
+
+        for item in payload:
+            assert set(item) == {"id", "position", "emoji"}
+            assert "image" not in item
+            assert "answer" not in item
+            assert "accepted" not in item
+
+        first = ContestQuestion.model_validate(payload[0])
+        assert first.id == "q01"
+        assert first.position == 1
+        assert first.emoji == EMOJI_HINTS[0]
+        assert first.image is None
+
+        leaks = [
+            *EMOJI_ANSWER_TEXTS,
+            *(value for values in EMOJI_ACCEPTED.values() for value in values),
+        ]
+        for answer in leaks:
+            assert answer not in response.text
+            assert answer not in list_response.text
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        "missing_question",
+        "blank_emoji",
+        "whitespace_emoji",
+        "blank_answer",
+    ],
+)
+def test_emoji_contest_is_soon_until_all_hints_and_answers_are_filled(
+    settings: Settings,
+    mutate: str,
+) -> None:
+    questions = _emoji_questions()
+    if mutate == "missing_question":
+        questions = questions[:16]
+    elif mutate == "blank_emoji":
+        questions[4]["emoji"] = ""
+    elif mutate == "whitespace_emoji":
+        questions[4]["emoji"] = "   "
+    else:
+        questions[4]["answer"] = ""
+    _write_emoji_manifest(settings, questions=questions)
+
+    with TestClient(create_app(settings)) as client:
+        emoji_summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "emoji"
+        )
+        assert emoji_summary.status == "soon"
+        assert emoji_summary.question_count == 17
+
+        questions_response = client.get("/api/v1/contests/emoji/questions")
+        assert questions_response.status_code == 409
+        assert questions_response.json()["code"] == "contest_not_ready"
+        assert questions_response.json()["detail"]
+
+        answer_response = client.post(
+            "/api/v1/contests/emoji/answers",
+            json={"question_id": "q01", "answer": EMOJI_ANSWER_TEXTS[0]},
+        )
+        assert answer_response.status_code == 409
+        assert answer_response.json()["code"] == "contest_not_ready"
+
+    _write_emoji_manifest(settings)
+    with TestClient(create_app(settings)) as client:
+        emoji_summary = next(
+            ContestSummary.model_validate(item)
+            for item in client.get("/api/v1/contests").json()
+            if item["slug"] == "emoji"
+        )
+        assert emoji_summary.status == "open"
+        assert client.get("/api/v1/contests/emoji/questions").status_code == 200
+
+
+def test_emoji_answer_check_normalizes_and_accepts_variants(settings: Settings) -> None:
+    _write_emoji_manifest(settings)
+
+    with TestClient(create_app(settings)) as client:
+        url = "/api/v1/contests/emoji/answers"
+        cases: list[tuple[dict[str, str], bool, str | None]] = [
+            (
+                {"question_id": "q01", "answer": "  КАРНАВАЛЬНАЯ   ночь! "},
+                True,
+                "Карнавальная ночь",
+            ),
+            ({"question_id": "q09", "answer": "елки"}, True, "Ёлки"),
+            ({"question_id": "q12", "answer": "щелкунчик"}, True, "Щелкунчик"),
+            ({"question_id": "q04", "answer": "Двенадцать месяцев"}, True, "12 месяцев"),
+            (
+                {
+                    "question_id": "q11",
+                    "answer": "ИРОНИЯ СУДЬБЫ, ИЛИ С ЛЁГКИМ ПАРОМ!",
+                },
+                True,
+                "Ирония судьбы, или С лёгким паром!",
+            ),
+            (
+                {"question_id": "q11", "answer": "ирония судьбы"},
+                True,
+                "Ирония судьбы, или С лёгким паром!",
+            ),
+            (
+                {"question_id": "q13", "answer": "три орешка золушки"},
+                True,
+                "Три орешка для Золушки",
+            ),
+            ({"question_id": "q14", "answer": "гарри потер"}, True, "Гарри Поттер"),
+            ({"question_id": "q01", "answer": "ирония судьбы"}, False, None),
+            ({"question_id": "q02", "answer": "Морозко 2"}, False, None),
+        ]
+
+        for payload, expected_correct, canonical in cases:
+            response = client.post(url, json=payload)
+            assert response.status_code == 200, payload
+            body = response.json()
+            assert body["question_id"] == payload["question_id"]
+            assert body["correct"] is expected_correct
+            if expected_correct:
+                assert body["answer"] == canonical
+            else:
+                assert body == {"question_id": payload["question_id"], "correct": False}
+
+
+def test_emoji_answer_check_returns_404_and_422_for_bad_requests(settings: Settings) -> None:
+    _write_emoji_manifest(settings)
+
+    with TestClient(create_app(settings)) as client:
+        unknown_contest = client.get("/api/v1/contests/unknown/questions")
+        assert unknown_contest.status_code == 404
+        assert unknown_contest.json()["code"] == "contest_not_found"
+        assert unknown_contest.json()["detail"]
+
+        unknown_contest_answer = client.post(
+            "/api/v1/contests/unknown/answers",
+            json={"question_id": "q01", "answer": EMOJI_ANSWER_TEXTS[0]},
+        )
+        assert unknown_contest_answer.status_code == 404
+        assert unknown_contest_answer.json()["code"] == "contest_not_found"
+
+        unknown_question = client.post(
+            "/api/v1/contests/emoji/answers",
+            json={"question_id": "q99", "answer": "что угодно"},
+        )
+        assert unknown_question.status_code == 404
+        assert unknown_question.json()["code"] == "question_not_found"
+        assert "detail" in unknown_question.json()
+
+        for payload in (
+            {"question_id": "q01", "answer": ""},
+            {"question_id": "q01", "answer": "    "},
+            {"question_id": "q01"},
+            {"answer": EMOJI_ANSWER_TEXTS[0]},
+        ):
+            response = client.post("/api/v1/contests/emoji/answers", json=payload)
+            assert response.status_code == 422, payload
+
+
+def test_repository_emoji_manifest_has_seventeen_approved_hints_and_answers() -> None:
+    manifest_path = Path(__file__).resolve().parents[2] / "app" / "contests" / "emoji.json"
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert payload["slug"] == "emoji"
+    assert payload["number"] == 2
+    assert payload["format"] == "emoji"
+    assert payload["title"] == EMOJI_TITLE
+    assert payload["subtitle"] == EMOJI_SUBTITLE
+    assert payload["question_count"] == 17
+    assert "photo_folder" not in payload
+    assert [item["id"] for item in payload["questions"]] == [
+        f"q{number:02d}" for number in range(1, 18)
+    ]
+    assert [item["answer"] for item in payload["questions"]] == EMOJI_ANSWER_TEXTS
+    assert [item["emoji"] for item in payload["questions"]] == EMOJI_HINTS
+    assert all(item["emoji"].strip() for item in payload["questions"])
+    assert all("file" not in item for item in payload["questions"])
+    accepted = {
+        index: item["accepted"]
+        for index, item in enumerate(payload["questions"], start=1)
+        if "accepted" in item
+    }
+    assert accepted == EMOJI_ACCEPTED
+    assert ContestManifest.model_validate(payload).format == "emoji"
+
+
+def test_repository_emoji_contest_is_open_without_media(
+    client: TestClient,
+) -> None:
+    emoji_summary = next(
+        ContestSummary.model_validate(item)
+        for item in client.get("/api/v1/contests").json()
+        if item["slug"] == "emoji"
+    )
+    assert emoji_summary.number == 2
+    assert emoji_summary.format == "emoji"
+    assert emoji_summary.question_count == 17
+    assert emoji_summary.status == "open"
+
+    questions_response = client.get("/api/v1/contests/emoji/questions")
+    assert questions_response.status_code == 200
+    payload = questions_response.json()
+    assert len(payload) == 17
+    assert [item["emoji"] for item in payload] == EMOJI_HINTS
+    assert [item["id"] for item in payload] == [f"q{number:02d}" for number in range(1, 18)]
+    assert [item["position"] for item in payload] == list(range(1, 18))
+    for item in payload:
+        assert set(item) == {"id", "position", "emoji"}
+
+    answer_response = client.post(
+        "/api/v1/contests/emoji/answers",
+        json={"question_id": "q01", "answer": "Карнавальная ночь"},
+    )
+    assert answer_response.status_code == 200
+    assert answer_response.json() == {
+        "question_id": "q01",
+        "correct": True,
+        "answer": "Карнавальная ночь",
+    }
+
+    accepted_response = client.post(
+        "/api/v1/contests/emoji/answers",
+        json={"question_id": "q14", "answer": "гарри потер"},
+    )
+    assert accepted_response.status_code == 200
+    assert accepted_response.json()["correct"] is True
+    assert accepted_response.json()["answer"] == "Гарри Поттер"

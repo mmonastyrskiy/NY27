@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -9,15 +9,15 @@ vi.mock("@/lib/api", async (importOriginal) => {
 import ContestsPage from "@/app/contests/page";
 import { fetchContests, type ContestSummary } from "@/lib/api";
 
-import { CONTEST_SUMMARY } from "./contest-fixtures";
+import { CONTEST_SUMMARY, EMOJI_CONTEST_SUMMARY } from "./contest-fixtures";
 
 describe("Страница «Конкурсы»", () => {
   beforeEach(() => {
     vi.mocked(fetchContests).mockReset();
   });
 
-  it("показывает стилизованную карточку конкурса со ссылкой на него", async () => {
-    vi.mocked(fetchContests).mockResolvedValue([CONTEST_SUMMARY]);
+  it("показывает две карточки сезона со ссылками, номерами и форматами", async () => {
+    vi.mocked(fetchContests).mockResolvedValue([CONTEST_SUMMARY, EMOJI_CONTEST_SUMMARY]);
     const { container } = render(await ContestsPage());
 
     const heading = screen.getByRole("heading", { level: 1 });
@@ -32,24 +32,48 @@ describe("Страница «Конкурсы»", () => {
     expect(screen.queryByText(/Первый сезон уже готовится/)).not.toBeInTheDocument();
     expect(screen.queryByText("В подготовке")).not.toBeInTheDocument();
 
-    const card = screen.getByRole("link", {
+    const imageCard = screen.getByRole("link", {
       name: /Открыть конкурс «Ти – козел\. Крылатые фразы»/,
     });
-    expect(card).toHaveAttribute("href", "/contests/ti-cozel");
-    expect(card).toHaveTextContent("Конкурс №1 · 11 картинок");
-    expect(card).toHaveTextContent("Ти – козел. Крылатые фразы");
-    expect(card).toHaveTextContent("Отгадать по картинке");
-    expect(card).toHaveTextContent("Скоро");
-    expect(card).toHaveTextContent("Открыть конкурс");
-    expect(card.querySelector(".season-contest-card__goat")).not.toBeNull();
-    expect(card.querySelector(".status-pill")).not.toBeNull();
+    expect(imageCard).toHaveAttribute("href", "/contests/ti-cozel");
+    expect(imageCard).toHaveTextContent("Конкурс №1 · 11 картинок");
+    expect(imageCard).toHaveTextContent("Ти – козел. Крылатые фразы");
+    expect(imageCard).toHaveTextContent("Отгадать по картинке");
+    expect(imageCard).toHaveTextContent("Скоро");
+    expect(imageCard).toHaveTextContent("Открыть конкурс");
+    expect(imageCard.querySelector(".season-contest-card__goat")).not.toBeNull();
+    expect(imageCard.querySelector(".status-pill")).not.toBeNull();
+    expect(imageCard.className).not.toContain("season-contest-card--emoji");
+
+    const emojiCard = screen.getByRole("link", {
+      name: /Открыть конкурс «Новогоднее кино по смайликам»/,
+    });
+    expect(emojiCard).toHaveAttribute("href", "/contests/emoji");
+    expect(emojiCard).toHaveTextContent("Конкурс №2 · 17 загадок с эмодзи");
+    expect(emojiCard).toHaveTextContent("Новогоднее кино по смайликам");
+    expect(emojiCard).toHaveTextContent(
+      "Угадать по смайликам название новогоднего кино или мультфильмов",
+    );
+    expect(emojiCard).toHaveTextContent("Открыт");
+    expect(emojiCard.className).toContain("season-contest-card--emoji");
+    expect(emojiCard.querySelector(".season-contest-card__goat")).toBeNull();
+    expect(emojiCard.querySelector(".season-contest-card__emoji")).not.toBeNull();
+    expect(emojiCard.querySelector(".season-contest-card__art")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+
     expect(container.querySelector(".hero-art__goat")).not.toBeNull();
 
-    expect(screen.getByRole("link", { name: /Открыть первый конкурс/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Открыть второй конкурс/ })).toHaveAttribute(
+      "href",
+      "/contests/emoji",
+    );
+    expect(screen.getByRole("link", { name: "Первый конкурс" })).toHaveAttribute(
       "href",
       "/contests/ti-cozel",
     );
-    expect(screen.getByRole("link", { name: "Открыть медиатеку" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Медиатека" })).toHaveAttribute(
       "href",
       "/media",
     );
@@ -57,9 +81,32 @@ describe("Страница «Конкурсы»", () => {
       "href",
       "#contests-season",
     );
-    expect(screen.getByText(/Первый конкурс сезона уже на сайте/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/В сезоне два конкурса: крылатые фразы по картинкам/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/новогоднее кино по эмодзи/)).toBeInTheDocument();
+    expect(
+      screen.queryByText("Первый конкурс сезона уже на сайте"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/только первый/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Открыть первый конкурс")).not.toBeInTheDocument();
+
+    expect(screen.getByText("2 конкурса")).toBeInTheDocument();
+    expect(screen.getByText("11 картинок и 17 загадок с эмодзи")).toBeInTheDocument();
+
     expect(screen.queryByText("Скоро — Открытие приёма работ")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("берёт номер карточки из contest.number, а не из индекса в списке", async () => {
+    const emojiWithNumber: ContestSummary = { ...EMOJI_CONTEST_SUMMARY, number: 7 };
+    const imageWithNumber: ContestSummary = { ...CONTEST_SUMMARY, number: 3 };
+    vi.mocked(fetchContests).mockResolvedValue([emojiWithNumber, imageWithNumber]);
+
+    render(await ContestsPage());
+
+    expect(screen.getByText(/Конкурс №7 · 17 загадок с эмодзи/)).toBeInTheDocument();
+    expect(screen.getByText(/Конкурс №3 · 11 картинок/)).toBeInTheDocument();
   });
 
   it("показывает статус «Открыт» для открытого конкурса", async () => {
@@ -72,6 +119,7 @@ describe("Страница «Конкурсы»", () => {
     expect(card).toHaveTextContent("Открыт");
     expect(card).not.toHaveTextContent("Скоро");
     expect(card.querySelector(".status-pill--open")).not.toBeNull();
+    expect(within(card).getByText(/Конкурс №1/)).toBeInTheDocument();
   });
 
   it("показывает notice при ошибке API и не оставляет пустой экран", async () => {
@@ -86,6 +134,9 @@ describe("Страница «Конкурсы»", () => {
       screen.getByRole("heading", { level: 2, name: "Конкурсы сезона" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Год Козы");
+    const facts = screen.getByRole("list", { name: "Зимний сезон 2027" });
+    expect(within(facts).getByText("Первый конкурс")).toBeInTheDocument();
+    expect(within(facts).getByText("Конкурсы сезона уже на сайте")).toBeInTheDocument();
   });
 
   it("показывает notice, когда конкурсов ещё нет", async () => {
@@ -95,5 +146,8 @@ describe("Страница «Конкурсы»", () => {
 
     expect(screen.getByText("Первый конкурс появится здесь совсем скоро.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const facts = screen.getByRole("list", { name: "Зимний сезон 2027" });
+    expect(within(facts).getByText("Первый конкурс")).toBeInTheDocument();
+    expect(within(facts).getByText("Конкурсы сезона уже на сайте")).toBeInTheDocument();
   });
 });

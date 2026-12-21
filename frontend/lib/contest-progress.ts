@@ -1,4 +1,15 @@
+/** Ключ прогресса первого конкурса — сохранён для обратной совместимости. */
 export const CONTEST_PROGRESS_KEY = "ny27:ti-cozel:progress";
+export const EMOJI_CONTEST_PROGRESS_KEY = "ny27:emoji:progress";
+
+/** Ключ прогресса конкурса по его slug: `ny27:<slug>:progress`. */
+export function contestProgressKey(slug: string): string {
+  return `ny27:${slug}:progress`;
+}
+
+function resolveProgressKey(slugOrKey: string): string {
+  return slugOrKey.startsWith("ny27:") ? slugOrKey : contestProgressKey(slugOrKey);
+}
 
 export interface ContestProgress {
   version: 1;
@@ -40,39 +51,49 @@ export function parseContestProgress(
   return solved;
 }
 
-export function readContestProgress(knownQuestionIds: Iterable<string>): Record<string, string> {
+export function readContestProgress(
+  knownQuestionIds: Iterable<string>,
+  contest: string = "ti-cozel",
+): Record<string, string> {
   if (typeof window === "undefined") {
     return {};
   }
   try {
-    return parseContestProgress(window.localStorage.getItem(CONTEST_PROGRESS_KEY), knownQuestionIds);
+    return parseContestProgress(
+      window.localStorage.getItem(resolveProgressKey(contest)),
+      knownQuestionIds,
+    );
   } catch {
     return {};
   }
 }
 
-export function writeContestProgress(solved: Record<string, string>): void {
+export function writeContestProgress(
+  solved: Record<string, string>,
+  contest: string = "ti-cozel",
+): void {
   if (typeof window === "undefined") {
     return;
   }
   try {
+    const key = resolveProgressKey(contest);
     if (Object.keys(solved).length === 0) {
-      window.localStorage.removeItem(CONTEST_PROGRESS_KEY);
+      window.localStorage.removeItem(key);
       return;
     }
     const progress: ContestProgress = { version: 1, solved };
-    window.localStorage.setItem(CONTEST_PROGRESS_KEY, JSON.stringify(progress));
+    window.localStorage.setItem(key, JSON.stringify(progress));
   } catch {
     // При недоступном localStorage прогресс просто не сохранится.
   }
 }
 
-export function clearContestProgress(): void {
+export function clearContestProgress(contest: string = "ti-cozel"): void {
   if (typeof window === "undefined") {
     return;
   }
   try {
-    window.localStorage.removeItem(CONTEST_PROGRESS_KEY);
+    window.localStorage.removeItem(resolveProgressKey(contest));
   } catch {
     // Хранилище недоступно — очищать нечего.
   }

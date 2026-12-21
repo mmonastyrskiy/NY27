@@ -1,0 +1,176 @@
+"use client";
+
+import { useMemo } from "react";
+
+import {
+  isEmojiContestQuestion,
+  type ContestQuestion,
+  type EmojiContestQuestion,
+} from "@/lib/api";
+import { riddlesCountLabel } from "@/lib/contest-text";
+import { useContestState } from "@/lib/use-contest";
+
+const CONTEST_SLUG = "emoji";
+const RESET_CONFIRM_MESSAGE =
+  "Сбросить прогресс конкурса? Все отгаданные названия будут скрыты.";
+
+interface EmojiContestProps {
+  questions: ContestQuestion[];
+}
+
+/**
+ * Клиентская часть конкурса «Новогоднее кино по смайликам»: карточки с
+ * эмодзи-подсказками, проверка названий на сервере и прогресс в localStorage.
+ */
+export function EmojiContest({ questions }: EmojiContestProps) {
+  const emojiQuestions = useMemo(
+    () => questions.filter(isEmojiContestQuestion),
+    [questions],
+  );
+  const {
+    solved,
+    values,
+    pending,
+    feedback,
+    total,
+    solvedCount,
+    allSolved,
+    progressPercent,
+    handleChange,
+    handleSubmit,
+    handleReset,
+  } = useContestState(emojiQuestions, CONTEST_SLUG, RESET_CONFIRM_MESSAGE);
+
+  return (
+    <div className="emoji-contest">
+      <section className="contest-progress" aria-labelledby="contest-progress-title">
+        <div className="contest-progress__head">
+          <h2 id="contest-progress-title" className="contest-progress__summary">
+            Отгадано {solvedCount} из {total}
+          </h2>
+          <span className="contest-progress__hint">{riddlesCountLabel(total)}</span>
+        </div>
+        <div
+          className="contest-progress__bar"
+          role="progressbar"
+          aria-label="Прогресс конкурса"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={solvedCount}
+          aria-valuetext={`Отгадано ${solvedCount} из ${total}`}
+        >
+          <span
+            className="contest-progress__fill"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      </section>
+
+      {allSolved ? (
+        <section className="contest-congrats" role="status" aria-live="polite">
+          <h2 className="contest-congrats__title">Поздравляем!</h2>
+          <p className="contest-congrats__text">
+            Вы отгадали все {riddlesCountLabel(total)}. Конкурс пройден!
+          </p>
+        </section>
+      ) : null}
+
+      <ul className="contest-tasks emoji-tasks">
+        {emojiQuestions.map((question: EmojiContestQuestion) => {
+          const isSolved = Boolean(solved[question.id]);
+          const isPending = Boolean(pending[question.id]);
+          const itemFeedback = feedback[question.id];
+          const inputId = `emoji-answer-${question.id}`;
+          const feedbackId = `emoji-feedback-${question.id}`;
+          const titleId = `emoji-task-title-${question.id}`;
+          const value = isSolved
+            ? (solved[question.id] ?? values[question.id] ?? "")
+            : (values[question.id] ?? "");
+
+          return (
+            <li
+              key={question.id}
+              className={`contest-task emoji-task${isSolved ? " is-solved" : ""}`}
+            >
+              <article aria-labelledby={titleId}>
+                <div className="emoji-task__hint">
+                  <span className="contest-task__num" aria-hidden="true">
+                    {String(question.position).padStart(2, "0")}
+                  </span>
+                  <p className="emoji-task__prompt">{question.emoji}</p>
+                </div>
+
+                <div className="contest-task__body">
+                  <h2 id={titleId} className="contest-task__title">
+                    Задание №{question.position}
+                  </h2>
+
+                  <form
+                    className="contest-task__form"
+                    onSubmit={(event) => {
+                      void handleSubmit(event, question.id);
+                    }}
+                  >
+                    <label className="contest-task__label" htmlFor={inputId}>
+                      Название фильма или мультфильма · загадка №{question.position}
+                    </label>
+                    <div className="contest-task__row">
+                      <input
+                        id={inputId}
+                        className="contest-task__input"
+                        name={`answer-${question.id}`}
+                        type="text"
+                        value={value}
+                        onChange={(event) => handleChange(question.id, event.target.value)}
+                        placeholder="Ваш вариант"
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={isSolved || isPending}
+                        aria-invalid={itemFeedback ? true : undefined}
+                        aria-describedby={itemFeedback ? feedbackId : undefined}
+                      />
+                      <button
+                        type="submit"
+                        className="button button--gold contest-task__submit"
+                        disabled={isSolved || isPending}
+                        aria-busy={isPending || undefined}
+                      >
+                        {isPending ? "Проверяем…" : "Проверить"}
+                      </button>
+                    </div>
+                  </form>
+
+                  <div
+                    id={feedbackId}
+                    className="contest-task__feedback"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    {isSolved ? (
+                      <div className="contest-task__solved">
+                        <p className="contest-task__verdict">Отгадано</p>
+                        <p className="contest-task__answer">{solved[question.id]}</p>
+                      </div>
+                    ) : itemFeedback ? (
+                      <p
+                        className={`contest-task__message contest-task__message--${itemFeedback.kind}`}
+                      >
+                        {itemFeedback.message}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="contest-reset">
+        <button type="button" className="button button--ghost" onClick={handleReset}>
+          Сбросить прогресс
+        </button>
+      </div>
+    </div>
+  );
+}

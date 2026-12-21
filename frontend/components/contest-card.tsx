@@ -6,30 +6,38 @@ import type { ContestSummary } from "@/lib/api";
 import {
   contestDisplaySubtitle,
   contestDisplayTitle,
-  picturesCountLabel,
+  tasksCountLabel,
 } from "@/lib/contest-text";
 
 interface ContestCardProps {
   contest: ContestSummary;
-  index: number;
 }
 
 /** Стилизованная карточка конкурса: вся панель — ссылка на страницу конкурса. */
-export function ContestCard({ contest, index }: ContestCardProps) {
+export function ContestCard({ contest }: ContestCardProps) {
   const title = contestDisplayTitle(contest.title);
   const subtitle = contestDisplaySubtitle(contest.subtitle);
   const isOpen = contest.status === "open";
+  const isEmoji = contest.format === "emoji";
 
   return (
-    <li className="season-contests__item">
+    <li
+      className={`season-contests__item${
+        isEmoji ? " season-contests__item--emoji" : ""
+      }`}
+    >
       <Link
         href={`/contests/${contest.slug}`}
-        className="season-contest-card"
+        className={`season-contest-card${isEmoji ? " season-contest-card--emoji" : ""}`}
         aria-label={`Открыть конкурс «${title}»`}
       >
         <span className="season-contest-card__glow" aria-hidden="true" />
         <span className="season-contest-card__art" aria-hidden="true">
-          <GoatEmblem className="season-contest-card__goat" />
+          {isEmoji ? (
+            <span className="season-contest-card__emoji">🎬</span>
+          ) : (
+            <GoatEmblem className="season-contest-card__goat" />
+          )}
           <SnowflakeIcon
             className="season-contest-card__flake season-contest-card__flake--one"
             width={26}
@@ -43,7 +51,8 @@ export function ContestCard({ contest, index }: ContestCardProps) {
         </span>
         <span className="season-contest-card__body">
           <span className="eyebrow season-contest-card__eyebrow">
-            Конкурс №{index + 1} · {picturesCountLabel(contest.question_count)}
+            Конкурс №{contest.number} ·{" "}
+            {tasksCountLabel(contest.question_count, contest.format)}
           </span>
           <span className="season-contest-card__title">{title}</span>
           <span className="season-contest-card__subtitle">{subtitle}</span>

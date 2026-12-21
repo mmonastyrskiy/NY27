@@ -17,7 +17,8 @@ def list_contests_endpoint(db: DbSession, settings: AppSettings) -> list[Contest
     """Вернуть публичные карточки конкурсов сезона.
 
     `status` равен `open`, когда в манифесте есть все запланированные вопросы
-    и в медиатеке найдены все их картинки; иначе `soon`.
+    и в медиатеке найдены все их картинки (image-формат) либо заполнены все
+    эмодзи-подсказки и ответы (emoji-формат); иначе `soon`.
     Ответы и дополнительные варианты в ответ не попадают.
     """
 
@@ -27,6 +28,7 @@ def list_contests_endpoint(db: DbSession, settings: AppSettings) -> list[Contest
 @router.get(
     "/{slug}/questions",
     response_model=list[ContestQuestion],
+    response_model_exclude_none=True,
     summary="Задания конкурса",
 )
 def list_contest_questions_endpoint(
@@ -34,7 +36,10 @@ def list_contest_questions_endpoint(
     db: DbSession,
     settings: AppSettings,
 ) -> list[ContestQuestion]:
-    """Вернуть публичные задания открытого конкурса с метаданными картинок.
+    """Вернуть публичные задания открытого конкурса.
+
+    У image-формата это `id`, `position` и метаданные картинки `image`;
+    у emoji-формата — `id`, `position` и строка `emoji` без `image`.
 
     Правильных ответов здесь нет — они возвращаются только в успешном `POST`.
     Пока конкурс не готов, отвечает `409` с кодом `contest_not_ready`.

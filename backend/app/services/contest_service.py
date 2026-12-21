@@ -45,10 +45,12 @@ def load_manifests(directory: Path) -> dict[str, ContestManifest]:
     """Загрузить и провалидировать все JSON-манифесты конкурсов из каталога.
 
     Некорректные файлы пропускаются с предупреждением в лог, чтобы опечатка в
-    одном манифесте не роняла весь API.
+    одном манифесте не роняла весь API. `number` уникален в пределах сезона:
+    манифест с уже занятым номером тоже пропускается.
     """
 
     manifests: dict[str, ContestManifest] = {}
+    numbers: set[int] = set()
     if not directory.is_dir():
         return manifests
 
@@ -56,7 +58,8 @@ def load_manifests(directory: Path) -> dict[str, ContestManifest]:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
             manifest = ContestManifest.model_validate(payload)
-            media_service.normalize_folder(manifest.photo_folder)
+            if manifest.format == "image" and manifest.photo_folder is not None:
+                media_service.normalize_folder(manifest.photo_folder)
         except (OSError, json.JSONDecodeError, ValidationError, ValueError) as exc:
             logger.warning("Пропущен некорректный манифест конкурса %s: %s", path, exc)
             continue
@@ -64,7 +67,15 @@ def load_manifests(directory: Path) -> dict[str, ContestManifest]:
         if manifest.slug in manifests:
             logger.warning("Пропущен дублирующийся манифест конкурса %s", manifest.slug)
             continue
+        if manifest.number in numbers:
+            logger.warning(
+                "Пропущен манифест конкурса %s с уже занятым номером %s",
+                manifest.slug,
+                manifest.number,
+            )
+            continue
         manifests[manifest.slug] = manifest
+        numbers.add(manifest.number)
 
     return manifests
 
@@ -77,7 +88,7 @@ def _manifest_for(settings: Settings, slug: str) -> ContestManifest:
 
 
 def _question_media_filename(manifest: ContestManifest, question: ContestManifestQuestion) -> str:
-    folder = media_service.normalize_folder(manifest.photo_folder)
+    folder = media_service.normalize_folder(manifest.photo_folder or "")
     filename = question.file.replace("\\", "/")
     return f"{folder}/{filename}" if folder else filename
 
@@ -95,20 +106,35 @@ def _find_question_media(
 
 
 def _is_open(db: Session, manifest: ContestManifest) -> bool:
-    """Конкурс открыт, только когда все вопросы заполнены и все картинки на месте."""
+    """Конкурс открыт, только когда все запланированные задания заполнены.
+
+    Для image-формата нужны все ответы и все картинки в медиатеке; для
+    emoji-формата — все ответы и непустые эмодзи-подсказки, без обращения
+    к медиатеке.
+    """
 
     if manifest.total_questions == 0 or len(manifest.questions) != manifest.total_questions:
         return False
     if any(normalize_answer(question.answer) == "" for question in manifest.questions):
         return False
+    if manifest.format == "emoji":
+        return all(bool(question.emoji.strip()) for question in manifest.questions)
     return all(
         _find_question_media(db, manifest, question) is not None for question in manifest.questions
     )
 
 
+def _not_ready_message(manifest: ContestManifest) -> str:
+    if manifest.format == "emoji":
+        return "Конкурс ещё не готов: не хватает вопросов или эмодзи-подсказок"
+    return "Конкурс ещё не готов: не хватает вопросов или картинок"
+
+
 def _to_summary(db: Session, manifest: ContestManifest) -> ContestSummary:
     return ContestSummary(
         slug=manifest.slug,
+        number=manifest.number,
+        format=manifest.format,
         title=manifest.title,
         subtitle=manifest.subtitle,
         question_count=manifest.total_questions,
@@ -117,10 +143,14 @@ def _to_summary(db: Session, manifest: ContestManifest) -> ContestSummary:
 
 
 def list_contests(db: Session, settings: Settings) -> list[ContestSummary]:
-    """Публичные карточки всех конкурсов с вычисленным статусом."""
+    """Публичные карточки всех конкурсов с вычисленным статусом.
+
+    Порядок — по `number` из манифеста, а не по имени файла.
+    """
 
     manifests = load_manifests(settings.contests_dir)
-    return [_to_summary(db, manifest) for manifest in manifests.values()]
+    ordered = sorted(manifests.values(), key=lambda manifest: manifest.number)
+    return [_to_summary(db, manifest) for manifest in ordered]
 
 
 def list_questions(db: Session, settings: Settings, slug: str) -> list[ContestQuestion]:
@@ -128,10 +158,19 @@ def list_questions(db: Session, settings: Settings, slug: str) -> list[ContestQu
 
     manifest = _manifest_for(settings, slug)
     if not _is_open(db, manifest):
-        raise ContestNotReadyError("Конкурс ещё не готов: не хватает вопросов или картинок")
+        raise ContestNotReadyError(_not_ready_message(manifest))
 
     questions: list[ContestQuestion] = []
     for position, question in enumerate(manifest.questions, start=1):
+        if manifest.format == "emoji":
+            questions.append(
+                ContestQuestion(
+                    id=question.id,
+                    position=position,
+                    emoji=question.emoji,
+                )
+            )
+            continue
         media = _find_question_media(db, manifest, question)
         if media is None:
             raise ContestNotReadyError("Конкурс ещё не готов: не хватает картинок")
@@ -162,7 +201,7 @@ def check_answer(
     if question is None:
         raise ContestQuestionNotFoundError("Вопрос не найден")
     if not _is_open(db, manifest):
-        raise ContestNotReadyError("Конкурс ещё не готов: не хватает вопросов или картинок")
+        raise ContestNotReadyError(_not_ready_message(manifest))
 
     normalized = normalize_answer(answer)
     variants = [question.answer, *question.accepted]
