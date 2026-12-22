@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MusicCard } from "@/components/music-card";
@@ -45,6 +45,12 @@ describe("MusicCard", () => {
     expect(
       within(article).getByRole("button", { name: "Воспроизвести „зима.mp3“" }),
     ).toBeInTheDocument();
+    expect(
+      within(article).queryByRole("group", { name: "Прослушать фрагмент" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(article).queryByRole("button", { name: /фрагмент/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("принимает свой title, caption, eyebrow и showMeta={false} без контекста медиатеки", () => {
@@ -75,5 +81,45 @@ describe("MusicCard", () => {
     // Ни изображений, ни ссылок на /media — карточка самостоятельна.
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector('a[href*="/media"]')).toBeNull();
+  });
+
+  it("показывает кнопки фрагментов и запускает нужный фрагмент, только когда передан проп", () => {
+    const { container, rerender } = render(<MusicCard item={MUSIC} />);
+    expect(
+      screen.queryByRole("group", { name: "Прослушать фрагмент" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /фрагмент/i })).not.toBeInTheDocument();
+
+    rerender(<MusicCard item={MUSIC} fragmentDurations={[3, 7, 15]} />);
+
+    const group = screen.getByRole("group", { name: "Прослушать фрагмент" });
+    const buttons = within(group).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["3с", "7с", "15с"]);
+    expect(
+      within(group).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с из „зима.mp3“",
+      }),
+    ).toBeInTheDocument();
+
+    const audio = container.querySelector("audio") as HTMLAudioElement;
+    Object.defineProperty(audio, "currentTime", {
+      configurable: true,
+      writable: true,
+      value: 25,
+    });
+    const play = vi.mocked(HTMLMediaElement.prototype.play);
+    fireEvent.click(
+      within(group).getByRole("button", {
+        name: "Воспроизвести фрагмент 7с из „зима.mp3“",
+      }),
+    );
+
+    expect(audio.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(
+      within(group).getByRole("button", {
+        name: "Воспроизвести фрагмент 7с из „зима.mp3“",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });
