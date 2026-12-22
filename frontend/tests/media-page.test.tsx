@@ -100,6 +100,13 @@ describe("Страница «Медиатека»", () => {
     expect(musicAudio?.getAttribute("src")).toContain(
       "/api/v1/media/music/contest1/%D0%B7%D0%B8%D0%BC%D0%B0.mp3",
     );
+    // В общей медиатеке фрагментных кнопок нет — их получает только конкурс.
+    expect(
+      within(musicArticle).queryByRole("group", { name: "Прослушать фрагмент" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(musicArticle).queryByRole("button", { name: /фрагмент/i }),
+    ).not.toBeInTheDocument();
 
     // Переключение на «Музыку» меняет accept и подсказку формата.
     await user.click(musicTab);

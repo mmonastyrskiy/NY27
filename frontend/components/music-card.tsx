@@ -15,6 +15,7 @@ export interface MusicCardProps {
   caption?: ReactNode;
   showMeta?: boolean;
   className?: string;
+  fragmentDurations?: readonly number[];
 }
 
 /**
@@ -29,6 +30,7 @@ export function MusicCard({
   caption,
   showMeta = true,
   className,
+  fragmentDurations,
 }: MusicCardProps) {
   const headingId = useId();
   const resolvedTitle = title ?? item.original_name;
@@ -66,7 +68,12 @@ export function MusicCard({
             <MediaDate iso={item.created_at} />
           </p>
         ) : null}
-        <MusicPlayer src={mediaUrl(item)} title={resolvedTitle} className="music-card__player" />
+        <MusicPlayer
+          src={mediaUrl(item)}
+          title={resolvedTitle}
+          className="music-card__player"
+          fragmentDurations={fragmentDurations}
+        />
       </div>
     </article>
   );

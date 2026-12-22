@@ -16,6 +16,7 @@ import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
 
 const CONTEST_SLUG = "music";
+const FRAGMENT_DURATIONS = [3, 7, 15] as const;
 const RESET_CONFIRM_MESSAGE =
   "Сбросить прогресс конкурса? Все отгаданные названия песен будут скрыты.";
 
@@ -196,6 +197,7 @@ function MusicContestContent({
                     eyebrow="Угадайте песню"
                     showMeta={false}
                     className="music-task__music"
+                    fragmentDurations={FRAGMENT_DURATIONS}
                   />
                 </div>
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -358,5 +358,120 @@ describe("Клиентская часть музыкального конкур�
     expect(container.firstChild).toBeNull();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("в каждой карточке есть кнопки фрагментов 3с, 7с, 15с, и клик запускает её аудио", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    render(<MusicContest questions={questions} />);
+
+    for (let position = 1; position <= questions.length; position += 1) {
+      const card = taskCard(position);
+      const group = within(card).getByRole("group", { name: "Прослушать фрагмент" });
+      expect(
+        within(group)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["3с", "7с", "15с"]);
+      for (const seconds of [3, 7, 15]) {
+        expect(
+          within(group).getByRole("button", {
+            name: `Воспроизвести фрагмент ${seconds}с из „Мелодия №${position}“`,
+          }),
+        ).toBeInTheDocument();
+      }
+    }
+    expect(
+      screen.getAllByRole("button", { name: /^Воспроизвести фрагмент/ }),
+    ).toHaveLength(questions.length * 3);
+
+    const firstCard = taskCard(1);
+    const firstAudio = firstCard.querySelector("audio") as HTMLAudioElement;
+    Object.defineProperty(firstAudio, "currentTime", {
+      configurable: true,
+      writable: true,
+      value: 12,
+    });
+    const button3 = within(firstCard).getByRole("button", {
+      name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+    });
+
+    await user.click(button3);
+
+    expect(firstAudio.currentTime).toBe(0);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(button3).toHaveAttribute("aria-pressed", "true");
+    expect(within(firstCard).getByText("Играет фрагмент 3с")).toBeInTheDocument();
+    expect(
+      within(taskCard(2)).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с из „Мелодия №2“",
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Отгадано 0 из 16")).toBeInTheDocument();
+  });
+
+  it("оставляет кнопки фрагментов после отгаданного задания, не меняя прогресс", async () => {
+    const user = userEvent.setup();
+    vi.mocked(submitContestAnswer).mockResolvedValueOnce({
+      question_id: "q01",
+      correct: true,
+      answer: "Тестовая песня",
+    });
+    render(<MusicContest questions={questions} />);
+    const card = taskCard(1);
+
+    await user.type(inputFor(1), "тестовая песня");
+    await user.click(within(card).getByRole("button", { name: "Проверить" }));
+
+    expect(await within(card).findByText("Отгадано")).toBeInTheDocument();
+    const group = within(card).getByRole("group", { name: "Прослушать фрагмент" });
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["3с", "7с", "15с"]);
+    expect(
+      within(group).getByRole("button", {
+        name: "Воспроизвести фрагмент 15с из „Мелодия №1“",
+      }),
+    ).toBeEnabled();
+    expect(screen.getByText("Отгадано 1 из 16")).toBeInTheDocument();
+  });
+
+  it("в слайд-шоу переключение задания останавливает фрагмент и не оставляет активную кнопку", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    render(<MusicContest questions={questions.slice(0, 2)} slideshow />);
+    const firstCard = taskCard(1);
+    const firstAudio = firstCard.querySelector("audio") as HTMLAudioElement;
+    Object.defineProperty(firstAudio, "currentTime", {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+    const button3 = within(firstCard).getByRole("button", {
+      name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+    });
+
+    await user.click(button3);
+    fireEvent.play(firstAudio);
+    expect(button3).toHaveAttribute("aria-pressed", "true");
+    expect(within(firstCard).getByText("Играет фрагмент 3с")).toBeInTheDocument();
+
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    await user.click(screen.getByRole("button", { name: "Далее →" }));
+
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Мелодия №2" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Мелодия №1" })).not.toBeInTheDocument();
+    const secondGroup = within(taskCard(2)).getByRole("group", {
+      name: "Прослушать фрагмент",
+    });
+    for (const button of within(secondGroup).getAllByRole("button")) {
+      expect(button).toHaveAttribute("aria-pressed", "false");
+    }
+    expect(screen.queryByText(/^Играет фрагмент/)).not.toBeInTheDocument();
   });
 });
