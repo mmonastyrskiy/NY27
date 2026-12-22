@@ -7,7 +7,7 @@
   "music_folder": "meee-lodiya",
   "question_count": 16,
   "questions": [
-    { "id": "q01", "file": "1.mp3", "answer": "Merry Christmas", "accepted": ["Merry Chrismas"] },
+    { "id": "q01", "file": "1.mp3", "answer": "Last Christmas", "accepted": ["Merry Christmas", "Merry Chrismas", "Last Cristmas"] },
     { "id": "q02", "file": "2.mp3", "answer": "Новогодняя" },
     { "id": "q03", "file": "3.mp3", "answer": "Это будет самый лучший год" },
     { "id": "q04", "file": "4.mp3", "answer": "Белая зима" },
@@ -20,7 +20,7 @@
     { "id": "q11", "file": "11.mp3", "answer": "Кабы не было зимы" },
     { "id": "q12", "file": "12.mp3", "answer": "Снег идет" },
     { "id": "q13", "file": "13.mp3", "answer": "Опять метель" },
-    { "id": "q14", "file": "14.mp3", "answer": "Песня о снежинке", "accepted": ["Песенка о снежинке", "Снежинка"] },
+    { "id": "q14", "file": "14.mp3", "answer": "Хлопушки", "accepted": ["Новогодняя песня", "Хлопушки (Новогодняя)"] },
     { "id": "q15", "file": "15.mp3", "answer": "Новогодняя ночь" },
     { "id": "q16", "file": "16.mp3", "answer": "У леса на опушке… «Зима»", "accepted": ["У леса на опушке", "Зима"] }
   ]

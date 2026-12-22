@@ -17,15 +17,27 @@ frontend/tsconfig.tsbuildinfo
 # Данные бэкенда, создаваемые во время работы
 backend/resources/*
 !backend/resources/.gitkeep
+
+# Медиатека: по умолчанию загрузки и служебные файлы не коммитятся.
 backend/video/*
 !backend/video/.gitkeep
 backend/photo/*
 !backend/photo/.gitkeep
 backend/music/*
 !backend/music/.gitkeep
+
 # Картинки первого конкурса — часть контента репозитория (9 заданий).
 !backend/photo/ti-cozel/
 !backend/photo/ti-cozel/*.jpg
+
+# Аудиотреки третьего конкурса — часть контента репозитория (16 заданий).
+!backend/music/meee-lodiya/
+backend/music/meee-lodiya/*
+!backend/music/meee-lodiya/[1-9].mp3
+!backend/music/meee-lodiya/1[0-6].mp3
+
+# Демонстрационные видео медиатеки — часть контента репозитория.
+!backend/video/[1-3].mp4
 
 # Python
 __pycache__/
