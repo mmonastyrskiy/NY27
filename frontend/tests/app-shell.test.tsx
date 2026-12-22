@@ -25,16 +25,41 @@ describe("Боковое меню и оболочка приложения", () 
     navigation.pathname = "/contests";
   });
 
-  it("показывает ровно два пункта меню с корректными маршрутами", () => {
+  it("показывает три пункта меню с корректными маршрутами, включая лотерею", () => {
     renderShell();
 
     const nav = screen.getByRole("navigation", { name: "Разделы сайта" });
     const links = within(nav).getAllByRole("link");
 
-    expect(links).toHaveLength(2);
-    expect(links.map((link) => link.textContent?.trim())).toEqual(["Медиатека", "Конкурсы"]);
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/media", "/contests"]);
+    expect(links).toHaveLength(3);
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      "Медиатека",
+      "Конкурсы",
+      "Снежный шар",
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/media",
+      "/contests",
+      "/snow-globe",
+    ]);
     expect(screen.getByTestId("page-content")).toBeInTheDocument();
+  });
+
+  it("делает пункт «Снежный шар» активным и закрывает мобильный drawer", async () => {
+    const user = userEvent.setup();
+    navigation.pathname = "/snow-globe";
+    renderShell();
+
+    expect(screen.getByRole("link", { name: "Снежный шар" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Конкурсы" })).not.toHaveAttribute("aria-current");
+
+    await user.click(screen.getByRole("button", { name: "Открыть меню" }));
+    expect(document.getElementById("app-sidebar")).toHaveAttribute("data-mobile-open", "true");
+    await user.click(screen.getByRole("link", { name: "Снежный шар" }));
+    expect(document.getElementById("app-sidebar")).toHaveAttribute("data-mobile-open", "false");
   });
 
   it("выделяет активный пункт в соответствии с текущим маршрутом", () => {

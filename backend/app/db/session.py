@@ -19,10 +19,13 @@ def create_database(database_url: str) -> tuple[Engine, sessionmaker[Session]]:
     """Создать движок и фабрику сессий; для SQLite заранее создать директорию БД."""
 
     url = make_url(database_url)
-    connect_args: dict[str, bool] = {}
+    connect_args: dict[str, object] = {}
     if url.get_backend_name() == "sqlite":
         _ensure_sqlite_parent(url.database)
         connect_args["check_same_thread"] = False
+        # Параллельные draw ждут освобождения RESERVED-lock, а не падают
+        # мгновенно с SQLITE_BUSY.
+        connect_args["timeout"] = 30
 
     engine = create_engine(database_url, connect_args=connect_args)
     session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

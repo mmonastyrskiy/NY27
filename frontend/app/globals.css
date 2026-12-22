@@ -3781,3 +3781,577 @@ html[data-sidebar="collapsed"] .sidebar__list {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/*  «Снежный шар»: отдельный раздел лотереи. Все селекторы с префиксом sg-.     */
+/* -------------------------------------------------------------------------- */
+
+.sg-lottery {
+  position: relative;
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+}
+
+.sg-lottery__content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sg-lottery__header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sg-lottery__eyebrow {
+  margin: 0;
+  color: var(--frost);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.sg-lottery__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.6vw, 3.4rem);
+  line-height: 1.08;
+  background: linear-gradient(120deg, #fff6df 0%, var(--gold) 55%, var(--frost) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.sg-lottery__lead {
+  max-width: 720px;
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(1rem, 1.4vw, 1.13rem);
+  line-height: 1.6;
+}
+
+.sg-lottery__fallback {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid rgba(243, 205, 133, 0.55);
+  border-radius: 16px;
+  background: rgba(61, 42, 9, 0.94);
+  box-shadow: 0 16px 36px rgba(1, 6, 18, 0.55);
+  color: #ffe9bb;
+  font-weight: 600;
+  line-height: 1.5;
+  backdrop-filter: blur(8px);
+}
+
+.sg-lottery__demo {
+  align-self: flex-start;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px dashed rgba(123, 227, 212, 0.45);
+  border-radius: 12px;
+  background: var(--frost-soft);
+  color: #c8f7f0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.sg-lottery__load-error,
+.sg-lottery__draw-error,
+.sg-lottery__not-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--danger-border);
+  border-radius: 16px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.sg-lottery__load-error p,
+.sg-lottery__draw-error p,
+.sg-lottery__not-ready p {
+  margin: 0;
+}
+
+.sg-lottery__not-ready {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sg-lottery__loading {
+  margin: 0;
+  padding: 28px 18px;
+  border: 1px dashed var(--border);
+  border-radius: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.sg-lottery__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.sg-lottery__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.sg-lottery__hint {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.sg-lottery__globe {
+  position: relative;
+  display: block;
+  width: min(76vw, 340px);
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(214, 238, 255, 0.42);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.34), transparent 34%),
+    radial-gradient(circle at 66% 72%, rgba(123, 227, 212, 0.24), transparent 46%),
+    radial-gradient(circle at 50% 50%, rgba(39, 87, 150, 0.75), rgba(7, 22, 46, 0.96) 74%);
+  box-shadow:
+    inset 0 0 42px rgba(190, 228, 255, 0.28),
+    inset 0 -22px 44px rgba(4, 15, 36, 0.6),
+    0 0 46px rgba(123, 227, 212, 0.22),
+    0 30px 70px rgba(1, 6, 18, 0.55);
+  cursor: pointer;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: sg-float 6s ease-in-out infinite;
+}
+
+.sg-lottery__globe:disabled {
+  cursor: not-allowed;
+  opacity: 0.94;
+}
+
+.sg-lottery__globe:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 6px;
+}
+
+.sg-lottery__globe.shaking {
+  animation: sg-shake 0.72s ease-in-out;
+}
+
+.sg-lottery__snow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.sg-lottery__glow {
+  position: absolute;
+  inset: 8%;
+  z-index: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 190, 0.2), transparent 68%);
+  pointer-events: none;
+}
+
+.sg-lottery__gift {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(5rem, 22vw, 8.5rem);
+  line-height: 1;
+  filter: drop-shadow(0 16px 26px rgba(1, 6, 18, 0.5));
+  pointer-events: none;
+  animation: sg-reveal-pop 0.5s ease-out;
+}
+
+.sg-lottery__shake-button {
+  min-width: 230px;
+}
+
+.sg-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 26px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.sg-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(1, 6, 18, 0.4);
+}
+
+.sg-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.sg-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sg-button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.sg-button--gold {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-strong) 100%);
+  color: #241a07;
+  box-shadow: 0 16px 34px rgba(228, 173, 86, 0.22);
+}
+
+.sg-button--gold:hover:not(:disabled) {
+  box-shadow: 0 20px 38px rgba(228, 173, 86, 0.3);
+}
+
+.sg-button--ghost {
+  background: rgba(19, 38, 66, 0.72);
+}
+
+.sg-lottery__sold-out {
+  margin: 0;
+  padding: 12px 20px;
+  border: 1px solid rgba(243, 205, 133, 0.45);
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: #ffe6b2;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sg-lottery__catalog {
+  min-width: 0;
+}
+
+.sg-lottery__section-title {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.4vw, 2rem);
+  line-height: 1.2;
+}
+
+.sg-lottery__prizes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sg-lottery__prize {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(20, 38, 66, 0.72), rgba(10, 22, 42, 0.58));
+}
+
+.sg-lottery__prize-emoji {
+  flex: 0 0 auto;
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.sg-lottery__prize-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sg-lottery__prize-title {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sg-lottery__remaining {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.sg-lottery__remaining.is-empty {
+  color: var(--faint);
+}
+
+.sg-lottery__last {
+  margin-top: 2px;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(20, 38, 66, 0.66), rgba(8, 18, 36, 0.54));
+}
+
+.sg-lottery__last .sg-lottery__section-title {
+  margin-bottom: 10px;
+}
+
+.sg-lottery__last-number {
+  margin: 0 0 4px;
+  color: var(--frost);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sg-lottery__last-prize {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.sg-lottery__last-description {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.sg-lottery__confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sg-lottery__confetti-piece {
+  position: absolute;
+  top: -18px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+  animation-name: sg-confetti-fall;
+  animation-timing-function: ease-in;
+  animation-fill-mode: forwards;
+}
+
+.sg-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 8, 20, 0.74);
+  backdrop-filter: blur(6px);
+}
+
+.sg-dialog__panel {
+  position: relative;
+  width: min(100%, 440px);
+  max-height: calc(100vh - 40px);
+  padding: 32px 28px 28px;
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(243, 205, 133, 0.14), transparent 55%),
+    var(--surface-2);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.sg-dialog__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: rgba(8, 20, 38, 0.6);
+  color: var(--text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sg-dialog__close:focus-visible,
+.sg-dialog__ok:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.sg-dialog__title {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.sg-dialog__emoji {
+  margin-bottom: 8px;
+  font-size: 4.6rem;
+  line-height: 1.1;
+}
+
+.sg-dialog__prize-title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.sg-dialog__description {
+  margin: 0 0 22px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+@keyframes sg-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes sg-shake {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  12% {
+    transform: translateX(-10px) rotate(-5deg) scale(1.01);
+  }
+  27% {
+    transform: translateX(9px) rotate(4deg);
+  }
+  42% {
+    transform: translateX(-8px) rotate(-3deg);
+  }
+  58% {
+    transform: translateX(7px) rotate(3deg);
+  }
+  74% {
+    transform: translateX(-5px) rotate(-2deg);
+  }
+}
+
+@keyframes sg-reveal-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes sg-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(460px) rotate(540deg);
+  }
+}
+
+@media (min-width: 720px) {
+  .sg-lottery__prizes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .sg-lottery {
+    padding: 40px 28px 80px;
+  }
+
+  .sg-lottery__layout {
+    grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.15fr);
+  }
+}
+
+@media (max-width: 899px) {
+  .mobile-header + .app-content .sg-lottery__fallback {
+    top: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-lottery__globe,
+  .sg-lottery__globe.shaking,
+  .sg-lottery__gift,
+  .sg-lottery__confetti,
+  .sg-lottery__confetti-piece {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .sg-lottery__confetti {
+    display: none;
+  }
+}

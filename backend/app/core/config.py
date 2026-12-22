@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     contests_dir: Path = Path(__file__).resolve().parent.parent / "contests"
     max_upload_size_mb: int = Field(default=100, gt=0)
     cors_origins: str = "http://localhost:3000"
+    # Серверная настройка источника «Снежного шара». Включение — только точное
+    # значение `1`; отсутствие переменной, `0`, пустая строка и любое другое
+    # значение означают запрошенный продовый каталог из SQLite.
+    snow_globe_use_mock: str = "1"
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -69,6 +73,10 @@ class Settings(BaseSettings):
     @property
     def max_upload_size_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def snow_globe_use_mock_enabled(self) -> bool:
+        return self.snow_globe_use_mock == "1"
 
     def upload_dir(self, kind: MediaKind) -> Path:
         directories: dict[MediaKind, Path] = {

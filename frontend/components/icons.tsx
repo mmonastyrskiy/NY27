@@ -171,3 +171,15 @@ export function MusicNoteIcon(props: IconProps) {
     </IconBase>
   );
 }
+
+export function GiftIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 11h16v9H4z" />
+      <path d="M3 7.5h18V11H3z" />
+      <path d="M12 7.5V20" />
+      <path d="M12 7.5C10.8 4.6 8.6 3.3 7.2 4.3c-1 .7-.7 2.2.9 3.2H12Z" />
+      <path d="M12 7.5c1.2-2.9 3.4-4.2 4.8-3.2 1 .7.7 2.2-.9 3.2H12Z" />
+    </IconBase>
+  );
+}

@@ -1,18 +1,20 @@
-export type NavIcon = "media" | "contests";
+export type NavIcon = "media" | "contests" | "snow-globe";
 
 export interface NavItem {
-  href: "/media" | "/contests";
+  href: "/media" | "/contests" | "/snow-globe";
   label: string;
   icon: NavIcon;
 }
 
 /**
  * Единственный источник правды для бокового меню.
- * В меню ровно два пункта: «Медиатека» и «Конкурсы».
+ * В меню три самостоятельных раздела: «Медиатека», «Конкурсы» и лотерея
+ * «Снежный шар».
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/media", label: "Медиатека", icon: "media" },
   { href: "/contests", label: "Конкурсы", icon: "contests" },
+  { href: "/snow-globe", label: "Снежный шар", icon: "snow-globe" },
 ];
 
 /** Маршрут, на который ведёт корень сайта и логотип. */

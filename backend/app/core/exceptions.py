@@ -46,6 +46,21 @@ class ContestNotReadyError(AppError):
     code = "contest_not_ready"
 
 
+class SnowGlobeDrawForbiddenError(AppError):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "snow_globe_draw_forbidden"
+
+
+class SnowGlobeSoldOutError(AppError):
+    status_code = status.HTTP_409_CONFLICT
+    code = "snow_globe_sold_out"
+
+
+class SnowGlobeNotReadyError(AppError):
+    status_code = status.HTTP_409_CONFLICT
+    code = "snow_globe_not_ready"
+
+
 async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
