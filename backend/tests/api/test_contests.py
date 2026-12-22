@@ -108,6 +108,24 @@ MUSIC_ACCEPTED: dict[int, list[str]] = {
 
 MUSIC_TITLE = "Угадай МЕЕЕ-лодию"
 MUSIC_SUBTITLE = "Угадать песню по мелодии (16шт)"
+# Утверждённый список обновлён: q01 — «Last Christmas» (Wham!), q14 —
+# «Хлопушки» (Блестящие); остальные вопросы совпадают с MUSIC_ANSWERS.
+MUSIC_PRESENT_NUMBERS = list(range(1, 17))
+MUSIC_PRESENT_SUBTITLE = MUSIC_SUBTITLE
+MUSIC_PRESENT_ANSWERS: dict[int, str] = {
+    **{number: MUSIC_ANSWERS[number - 1] for number in MUSIC_PRESENT_NUMBERS},
+    1: "Last Christmas",
+    14: "Хлопушки",
+}
+MUSIC_PRESENT_ACCEPTED: dict[int, list[str]] = {
+    **{
+        number: MUSIC_ACCEPTED[number]
+        for number in MUSIC_PRESENT_NUMBERS
+        if number in MUSIC_ACCEPTED and number not in (1, 14)
+    },
+    1: ["Merry Christmas", "Merry Chrismas", "Last Cristmas"],
+    14: ["Новогодняя песня", "Хлопушки (Новогодняя)"],
+}
 MUSIC_FOLDER = "meee-lodiya"
 TRACK_BYTES = b"ID3-ny27-neutral-track"
 
@@ -762,8 +780,8 @@ def test_contest_list_contains_three_contests_sorted_by_number(client: TestClien
     assert emoji_summary["question_count"] == 17
     music_summary = payload[2]
     assert music_summary["title"] == "Угадай МЕЕЕ-лодию"
-    assert music_summary["subtitle"] == "Угадать песню по мелодии (16шт)"
-    assert music_summary["question_count"] == 16
+    assert music_summary["subtitle"] == MUSIC_PRESENT_SUBTITLE
+    assert music_summary["question_count"] == len(MUSIC_PRESENT_NUMBERS)
     assert music_summary["status"] == "soon"
 
 
@@ -1450,26 +1468,32 @@ def test_repository_music_manifest_matches_approved_song_list() -> None:
     assert payload["number"] == 3
     assert payload["format"] == "music"
     assert payload["title"] == MUSIC_TITLE
-    assert payload["subtitle"] == MUSIC_SUBTITLE
+    assert payload["subtitle"] == MUSIC_PRESENT_SUBTITLE
     assert payload["music_folder"] == MUSIC_FOLDER
-    assert payload["question_count"] == 16
+    assert payload["question_count"] == len(MUSIC_PRESENT_NUMBERS)
     assert "photo_folder" not in payload
     assert manifest.music_folder == MUSIC_FOLDER
 
     questions = payload["questions"]
-    assert [item["id"] for item in questions] == [f"q{number:02d}" for number in range(1, 17)]
-    assert [item["file"] for item in questions] == [f"{number}.mp3" for number in range(1, 17)]
-    assert [item["answer"] for item in questions] == MUSIC_ANSWERS
+    assert [item["id"] for item in questions] == [
+        f"q{number:02d}" for number in MUSIC_PRESENT_NUMBERS
+    ]
+    assert [item["file"] for item in questions] == [
+        f"{number}.mp3" for number in MUSIC_PRESENT_NUMBERS
+    ]
+    assert [item["answer"] for item in questions] == [
+        MUSIC_PRESENT_ANSWERS[number] for number in MUSIC_PRESENT_NUMBERS
+    ]
     assert all("emoji" not in item for item in questions)
     accepted = {
         number: item["accepted"]
-        for number, item in enumerate(questions, start=1)
+        for number, item in zip(MUSIC_PRESENT_NUMBERS, questions, strict=True)
         if "accepted" in item
     }
-    assert accepted == MUSIC_ACCEPTED
+    assert accepted == MUSIC_PRESENT_ACCEPTED
 
 
-def test_repository_music_contest_is_soon_without_committed_tracks(client: TestClient) -> None:
+def test_music_contest_is_soon_without_tracks_in_media_library(client: TestClient) -> None:
     response = client.get("/api/v1/contests")
     assert response.status_code == 200
     summary = next(
@@ -1478,8 +1502,8 @@ def test_repository_music_contest_is_soon_without_committed_tracks(client: TestC
     assert summary.number == 3
     assert summary.format == "music"
     assert summary.title == MUSIC_TITLE
-    assert summary.subtitle == MUSIC_SUBTITLE
-    assert summary.question_count == 16
+    assert summary.subtitle == MUSIC_PRESENT_SUBTITLE
+    assert summary.question_count == len(MUSIC_PRESENT_NUMBERS)
     assert summary.status == "soon"
 
     questions_response = client.get("/api/v1/contests/music/questions")
@@ -1488,12 +1512,13 @@ def test_repository_music_contest_is_soon_without_committed_tracks(client: TestC
 
     answer_response = client.post(
         "/api/v1/contests/music/answers",
-        json={"question_id": "q01", "answer": MUSIC_ANSWERS[0]},
+        json={"question_id": "q02", "answer": MUSIC_ANSWERS[1]},
     )
     assert answer_response.status_code == 409
     assert answer_response.json()["code"] == "contest_not_ready"
 
-    for answer in MUSIC_ANSWERS:
+    for number in MUSIC_PRESENT_NUMBERS:
+        answer = MUSIC_PRESENT_ANSWERS[number]
         assert answer not in response.text
 
 
