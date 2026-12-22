@@ -238,3 +238,73 @@ export function mediaUrl(item: Pick<MediaItem, "kind" | "filename">): string {
   const encodedFilename = item.filename.split("/").map(encodeURIComponent).join("/");
   return `${PUBLIC_API_URL}/api/v1/media/${item.kind}/${encodedFilename}`;
 }
+
+
+export type SnowGlobeSource = "mock" | "prod";
+export type SnowGlobeStatus = "open" | "sold_out" | "not_ready";
+
+/** Публичный приз лотереи с тиражом и текущим остатком. */
+export interface SnowGlobePrize {
+  id: string;
+  emoji: string;
+  title: string;
+  description: string;
+  quantity_total: number;
+  quantity_remaining: number;
+}
+
+/** Снимок приза в последнем ходе или в ответе draw. */
+export interface SnowGlobePrizeSnapshot {
+  id: string;
+  emoji: string;
+  title: string;
+  description: string;
+}
+
+export interface SnowGlobeLastDraw {
+  number: number;
+  prize: SnowGlobePrizeSnapshot;
+  drawn_at: string;
+}
+
+export interface SnowGlobeState {
+  requested_source: SnowGlobeSource;
+  source: SnowGlobeSource;
+  fallback_to_mock: boolean;
+  status: SnowGlobeStatus;
+  draws_count: number;
+  last_draw: SnowGlobeLastDraw | null;
+  prizes: SnowGlobePrize[];
+}
+
+export interface SnowGlobeDrawResult {
+  number: number;
+  prize: SnowGlobePrizeSnapshot;
+  drawn_at: string;
+  requested_source: SnowGlobeSource;
+  source: SnowGlobeSource;
+  fallback_to_mock: boolean;
+  status: SnowGlobeStatus;
+}
+
+export async function fetchSnowGlobeState(): Promise<SnowGlobeState> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/snow-globe`, {
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as SnowGlobeState;
+}
+
+export async function drawSnowGlobePrize(): Promise<SnowGlobeDrawResult> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/snow-globe/draw`, {
+    method: "POST",
+    headers: { "X-Snow-Globe-Draw": "1" },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as SnowGlobeDrawResult;
+}

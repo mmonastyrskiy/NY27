@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   CloseIcon,
   ContestsIcon,
+  GiftIcon,
   MediaIcon,
   SnowflakeIcon,
 } from "@/components/icons";
@@ -23,6 +24,7 @@ import type { SidebarMode } from "@/lib/sidebar";
 const NAV_ICONS: Record<NavIcon, typeof MediaIcon> = {
   media: MediaIcon,
   contests: ContestsIcon,
+  "snow-globe": GiftIcon,
 };
 
 interface SidebarProps {

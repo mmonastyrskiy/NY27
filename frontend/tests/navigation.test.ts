@@ -3,10 +3,26 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_ROUTE, NAV_ITEMS, isNavItemActive } from "@/lib/navigation";
 
 describe("Конфигурация навигации", () => {
-  it("содержит ровно два пункта: «Медиатека» и «Конкурсы»", () => {
-    expect(NAV_ITEMS).toHaveLength(2);
-    expect(NAV_ITEMS.map((item) => item.label)).toEqual(["Медиатека", "Конкурсы"]);
-    expect(NAV_ITEMS.map((item) => item.href)).toEqual(["/media", "/contests"]);
+  it("содержит три самостоятельных пункта, включая «Снежный шар»", () => {
+    expect(NAV_ITEMS).toHaveLength(3);
+    expect(NAV_ITEMS.map((item) => item.label)).toEqual([
+      "Медиатека",
+      "Конкурсы",
+      "Снежный шар",
+    ]);
+    expect(NAV_ITEMS.map((item) => item.href)).toEqual([
+      "/media",
+      "/contests",
+      "/snow-globe",
+    ]);
+    expect(NAV_ITEMS[2].icon).toBe("snow-globe");
+  });
+
+  it("подсвечивает отдельный пункт «Снежный шар»", () => {
+    expect(isNavItemActive("/snow-globe", "/snow-globe")).toBe(true);
+    expect(isNavItemActive("/snow-globe/prize", "/snow-globe")).toBe(true);
+    expect(isNavItemActive("/snow-globe", "/contests")).toBe(false);
+    expect(isNavItemActive("/snow-globe-other", "/snow-globe")).toBe(false);
   });
 
   it("ведёт с корня сайта на раздел конкурсов", () => {

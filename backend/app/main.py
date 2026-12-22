@@ -9,7 +9,7 @@ from .api.v1.router import api_router
 from .core.config import APP_VERSION, Settings, get_settings
 from .core.exceptions import register_exception_handlers
 from .db.session import Base, create_database, ensure_media_schema
-from .services import media_service
+from .services import media_service, snow_globe_service
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -24,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         Base.metadata.create_all(bind=engine)
         ensure_media_schema(engine)
         with session_factory() as session:
+            snow_globe_service.ensure_mock_prizes(session)
             media_service.sync_media_from_storage(session, resolved_settings)
         try:
             yield

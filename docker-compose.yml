@@ -13,9 +13,10 @@ services:
       UPLOAD_PHOTO_DIR: ./photo
       UPLOAD_MUSIC_DIR: ./music
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-100}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:3000,http://localhost:3000}
+      SNOW_GLOBE_USE_MOCK: ${SNOW_GLOBE_USE_MOCK:-1}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend/resources:/app/resources
       - ./backend/video:/app/video
@@ -37,14 +38,14 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
       API_URL_INTERNAL: http://backend:8000
       RANDOM_ORDER: ${RANDOM_ORDER:-1}
       REVEAL_WITHOUT_CONFIRM: ${REVEAL_WITHOUT_CONFIRM:-0}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       backend:
         condition: service_healthy
