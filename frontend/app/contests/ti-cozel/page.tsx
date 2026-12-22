@@ -11,6 +11,7 @@ import {
 import { picturesCountLabel } from "@/lib/contest-text";
 import { orderQuestionsForSlideshow } from "@/lib/random-order";
 import { isRandomOrderEnabled } from "@/lib/random-order-server";
+import { isRevealWithoutConfirmEnabled } from "@/lib/reveal-confirm-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const CONTEST_SLUG = "ti-cozel";
 
 export default async function TiCozelContestPage() {
   const slideshow = isSlideModeEnabled();
+  const revealWithoutConfirm = isRevealWithoutConfirmEnabled();
   let questions: ContestQuestion[] | null = null;
   let notReady = false;
   let loadError: string | null = null;
@@ -89,7 +91,11 @@ export default async function TiCozelContestPage() {
       ) : null}
 
       {orderedImageQuestions ? (
-        <TiCozelContest questions={orderedImageQuestions} slideshow={slideshow} />
+        <TiCozelContest
+          questions={orderedImageQuestions}
+          slideshow={slideshow}
+          skipRevealConfirm={revealWithoutConfirm}
+        />
       ) : null}
     </div>
   );

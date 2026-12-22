@@ -11,6 +11,7 @@ import {
 import { riddlesWord } from "@/lib/contest-text";
 import { orderQuestionsForSlideshow } from "@/lib/random-order";
 import { isRandomOrderEnabled } from "@/lib/random-order-server";
+import { isRevealWithoutConfirmEnabled } from "@/lib/reveal-confirm-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ const CONTEST_SUBTITLE =
 
 export default async function EmojiContestPage() {
   const slideshow = isSlideModeEnabled();
+  const revealWithoutConfirm = isRevealWithoutConfirmEnabled();
   let questions: ContestQuestion[] | null = null;
   let notReady = false;
   let loadError: string | null = null;
@@ -93,7 +95,11 @@ export default async function EmojiContestPage() {
       ) : null}
 
       {orderedEmojiQuestions && orderedEmojiQuestions.length > 0 ? (
-        <EmojiContest questions={orderedEmojiQuestions} slideshow={slideshow} />
+        <EmojiContest
+          questions={orderedEmojiQuestions}
+          slideshow={slideshow}
+          skipRevealConfirm={revealWithoutConfirm}
+        />
       ) : null}
     </div>
   );

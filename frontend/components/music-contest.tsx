@@ -2,6 +2,8 @@
 
 import { useMemo, useRef } from "react";
 
+import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
+import { ContestRevealControl } from "@/components/contest-reveal-controls";
 import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
 import { MusicCard } from "@/components/music-card";
 import {
@@ -10,8 +12,8 @@ import {
   type MusicContestQuestion,
 } from "@/lib/api";
 import { songsCountLabel } from "@/lib/contest-text";
-import { useContestState } from "@/lib/use-contest";
 import { useContestSlideshow } from "@/lib/use-contest-slideshow";
+import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
 
 const CONTEST_SLUG = "music";
 const RESET_CONFIRM_MESSAGE =
@@ -20,18 +22,24 @@ const RESET_CONFIRM_MESSAGE =
 interface MusicContestProps {
   questions: ContestQuestion[];
   slideshow?: boolean;
+  skipRevealConfirm?: boolean;
 }
 
 interface MusicContestContentProps {
   questions: MusicContestQuestion[];
   slideshow: boolean;
+  skipRevealConfirm: boolean;
 }
 
 /**
  * Клиентская часть музыкального конкурса: нейтральные карточки с плеером,
  * проверка названий песен на сервере и прогресс в localStorage.
  */
-export function MusicContest({ questions, slideshow = false }: MusicContestProps) {
+export function MusicContest({
+  questions,
+  slideshow = false,
+  skipRevealConfirm = false,
+}: MusicContestProps) {
   const musicQuestions = useMemo(
     () => questions.filter(isMusicContestQuestion),
     [questions],
@@ -41,10 +49,20 @@ export function MusicContest({ questions, slideshow = false }: MusicContestProps
     return null;
   }
 
-  return <MusicContestContent questions={musicQuestions} slideshow={slideshow} />;
+  return (
+    <MusicContestContent
+      questions={musicQuestions}
+      slideshow={slideshow}
+      skipRevealConfirm={skipRevealConfirm}
+    />
+  );
 }
 
-function MusicContestContent({ questions, slideshow }: MusicContestContentProps) {
+function MusicContestContent({
+  questions,
+  slideshow,
+  skipRevealConfirm,
+}: MusicContestContentProps) {
   const taskListRef = useRef<HTMLUListElement>(null);
   const {
     solved,
@@ -58,7 +76,22 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
     handleChange,
     handleSubmit,
     handleReset,
-  } = useContestState(questions, CONTEST_SLUG, RESET_CONFIRM_MESSAGE);
+    revealed,
+    revealPending,
+    revealError,
+    confirmQuestion,
+    confirmQuestionId,
+    anyRevealPending,
+    hasPendingAnswerCheck,
+    requestReveal,
+    confirmReveal,
+    cancelReveal,
+  } = useContestReveal({
+    slug: CONTEST_SLUG,
+    questions,
+    resetConfirmMessage: RESET_CONFIRM_MESSAGE,
+    skipConfirm: skipRevealConfirm,
+  });
   const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
     questions,
     slideshow,
@@ -72,6 +105,7 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
     if (currentIndex <= 0) {
       return;
     }
+    cancelReveal();
     goPrevious();
     scrollToTasks();
   };
@@ -80,6 +114,7 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
     if (currentIndex >= total - 1) {
       return;
     }
+    cancelReveal();
     goNext();
     scrollToTasks();
   };
@@ -126,18 +161,26 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
       >
         {visibleQuestions.map((question) => {
           const isSolved = Boolean(solved[question.id]);
+          const revealedAnswer = isSolved ? undefined : revealed[question.id];
+          const isRevealed = revealedAnswer !== undefined;
           const isPending = Boolean(pending[question.id]);
+          const isRevealPending = Boolean(revealPending[question.id]);
           const itemFeedback = feedback[question.id];
+          const visibleFeedback = isSolved || isRevealed ? undefined : itemFeedback;
           const inputId = `music-answer-${question.id}`;
           const feedbackId = `music-feedback-${question.id}`;
-          const value = isSolved
-            ? (solved[question.id] ?? values[question.id] ?? "")
-            : (values[question.id] ?? "");
+          const value = isRevealed
+            ? (revealedAnswer ?? "")
+            : isSolved
+              ? (solved[question.id] ?? values[question.id] ?? "")
+              : (values[question.id] ?? "");
 
           return (
             <li
               key={question.id}
-              className={`contest-task music-task${isSolved ? " is-solved" : ""}`}
+              className={`contest-task music-task${
+                isSolved ? " is-solved" : isRevealed ? " is-revealed" : ""
+              }`}
             >
               <div className="music-task__card">
                 <div className="music-task__audio">
@@ -177,14 +220,26 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
                         placeholder="Ваш вариант"
                         autoComplete="off"
                         spellCheck={false}
-                        disabled={isSolved || isPending}
-                        aria-invalid={itemFeedback ? true : undefined}
-                        aria-describedby={itemFeedback ? feedbackId : undefined}
+                        disabled={
+                          isSolved ||
+                          isPending ||
+                          isRevealed ||
+                          isRevealPending ||
+                          anyRevealPending
+                        }
+                        aria-invalid={visibleFeedback ? true : undefined}
+                        aria-describedby={
+                          isRevealed
+                            ? contestRevealStatusId(question.id)
+                            : visibleFeedback
+                              ? feedbackId
+                              : undefined
+                        }
                       />
                       <button
                         type="submit"
                         className="button button--gold contest-task__submit"
-                        disabled={isSolved || isPending}
+                        disabled={isSolved || isPending || isRevealed || anyRevealPending}
                         aria-busy={isPending || undefined}
                       >
                         {isPending ? "Проверяем…" : "Проверить"}
@@ -203,14 +258,27 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
                         <p className="contest-task__verdict">Отгадано</p>
                         <p className="contest-task__answer">{solved[question.id]}</p>
                       </div>
-                    ) : itemFeedback ? (
+                    ) : visibleFeedback ? (
                       <p
-                        className={`contest-task__message contest-task__message--${itemFeedback.kind}`}
+                        className={`contest-task__message contest-task__message--${visibleFeedback.kind}`}
                       >
-                        {itemFeedback.message}
+                        {visibleFeedback.message}
                       </p>
                     ) : null}
                   </div>
+
+                  <ContestRevealControl
+                    questionId={question.id}
+                    questionPosition={question.position}
+                    revealedAnswer={revealedAnswer}
+                    solved={isSolved}
+                    pending={isRevealPending}
+                    busy={hasPendingAnswerCheck || anyRevealPending}
+                    error={revealError[question.id]}
+                    skipConfirm={skipRevealConfirm}
+                    dialogOpen={confirmQuestionId === question.id && !skipRevealConfirm}
+                    onRequest={requestReveal}
+                  />
                 </div>
               </div>
             </li>
@@ -232,6 +300,17 @@ function MusicContestContent({ questions, slideshow }: MusicContestContentProps)
           Сбросить прогресс
         </button>
       </div>
+
+      {confirmQuestion ? (
+        <AnswerRevealDialog
+          questionPosition={confirmQuestion.position}
+          pending={Boolean(revealPending[confirmQuestion.id])}
+          error={revealError[confirmQuestion.id]}
+          confirmDisabled={hasPendingAnswerCheck}
+          onCancel={cancelReveal}
+          onConfirm={confirmReveal}
+        />
+      ) : null}
     </div>
   );
 }

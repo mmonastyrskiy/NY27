@@ -2,25 +2,32 @@
 
 import { useCallback, useRef, useState } from "react";
 
+import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
+import { ContestRevealControl } from "@/components/contest-reveal-controls";
 import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { mediaUrl, type ImageContestQuestion } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
-import { useContestState } from "@/lib/use-contest";
 import { useContestSlideshow } from "@/lib/use-contest-slideshow";
+import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
 
 const CONTEST_SLUG = "ti-cozel";
 
 interface TiCozelContestProps {
   questions: ImageContestQuestion[];
   slideshow?: boolean;
+  skipRevealConfirm?: boolean;
 }
 
 /**
  * Клиентская часть конкурса «Ти – козел. Крылатые фразы»: карточки заданий,
  * проверка ответов на сервере и прогресс в localStorage.
  */
-export function TiCozelContest({ questions, slideshow = false }: TiCozelContestProps) {
+export function TiCozelContest({
+  questions,
+  slideshow = false,
+  skipRevealConfirm = false,
+}: TiCozelContestProps) {
   const [activeImage, setActiveImage] = useState<ImageContestQuestion | null>(null);
   const taskListRef = useRef<HTMLUListElement>(null);
   const closeImage = useCallback(() => setActiveImage(null), []);
@@ -36,11 +43,23 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
     handleChange,
     handleSubmit,
     handleReset,
-  } = useContestState(
+    revealed,
+    revealPending,
+    revealError,
+    confirmQuestion,
+    confirmQuestionId,
+    anyRevealPending,
+    hasPendingAnswerCheck,
+    requestReveal,
+    confirmReveal,
+    cancelReveal,
+  } = useContestReveal({
+    slug: CONTEST_SLUG,
     questions,
-    CONTEST_SLUG,
-    "Сбросить прогресс конкурса? Все отгаданные фразы будут скрыты.",
-  );
+    resetConfirmMessage:
+      "Сбросить прогресс конкурса? Все отгаданные фразы будут скрыты.",
+    skipConfirm: skipRevealConfirm,
+  });
   const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
     questions,
     slideshow,
@@ -55,6 +74,7 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
       return;
     }
     setActiveImage(null);
+    cancelReveal();
     goPrevious();
     scrollToTasks();
   };
@@ -64,6 +84,7 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
       return;
     }
     setActiveImage(null);
+    cancelReveal();
     goNext();
     scrollToTasks();
   };
@@ -108,19 +129,27 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
       >
         {visibleQuestions.map((question) => {
           const isSolved = Boolean(solved[question.id]);
+          const revealedAnswer = isSolved ? undefined : revealed[question.id];
+          const isRevealed = revealedAnswer !== undefined;
           const isPending = Boolean(pending[question.id]);
+          const isRevealPending = Boolean(revealPending[question.id]);
           const itemFeedback = feedback[question.id];
+          const visibleFeedback = isSolved || isRevealed ? undefined : itemFeedback;
           const inputId = `contest-answer-${question.id}`;
           const feedbackId = `contest-feedback-${question.id}`;
           const titleId = `contest-task-title-${question.id}`;
-          const value = isSolved
-            ? (solved[question.id] ?? values[question.id] ?? "")
-            : (values[question.id] ?? "");
+          const value = isRevealed
+            ? (revealedAnswer ?? "")
+            : isSolved
+              ? (solved[question.id] ?? values[question.id] ?? "")
+              : (values[question.id] ?? "");
 
           return (
             <li
               key={question.id}
-              className={`contest-task${isSolved ? " is-solved" : ""}`}
+              className={`contest-task${
+                isSolved ? " is-solved" : isRevealed ? " is-revealed" : ""
+              }`}
             >
               <article aria-labelledby={titleId}>
                 <div className="contest-task__media">
@@ -172,14 +201,26 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
                         placeholder="Ваш вариант"
                         autoComplete="off"
                         spellCheck={false}
-                        disabled={isSolved || isPending}
-                        aria-invalid={itemFeedback ? true : undefined}
-                        aria-describedby={itemFeedback ? feedbackId : undefined}
+                        disabled={
+                          isSolved ||
+                          isPending ||
+                          isRevealed ||
+                          isRevealPending ||
+                          anyRevealPending
+                        }
+                        aria-invalid={visibleFeedback ? true : undefined}
+                        aria-describedby={
+                          isRevealed
+                            ? contestRevealStatusId(question.id)
+                            : visibleFeedback
+                              ? feedbackId
+                              : undefined
+                        }
                       />
                       <button
                         type="submit"
                         className="button button--gold contest-task__submit"
-                        disabled={isSolved || isPending}
+                        disabled={isSolved || isPending || isRevealed || anyRevealPending}
                         aria-busy={isPending || undefined}
                       >
                         {isPending ? "Проверяем…" : "Проверить"}
@@ -198,14 +239,27 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
                         <p className="contest-task__verdict">Отгадано</p>
                         <p className="contest-task__answer">{solved[question.id]}</p>
                       </div>
-                    ) : itemFeedback ? (
+                    ) : visibleFeedback ? (
                       <p
-                        className={`contest-task__message contest-task__message--${itemFeedback.kind}`}
+                        className={`contest-task__message contest-task__message--${visibleFeedback.kind}`}
                       >
-                        {itemFeedback.message}
+                        {visibleFeedback.message}
                       </p>
                     ) : null}
                   </div>
+
+                  <ContestRevealControl
+                    questionId={question.id}
+                    questionPosition={question.position}
+                    revealedAnswer={revealedAnswer}
+                    solved={isSolved}
+                    pending={isRevealPending}
+                    busy={hasPendingAnswerCheck || anyRevealPending}
+                    error={revealError[question.id]}
+                    skipConfirm={skipRevealConfirm}
+                    dialogOpen={confirmQuestionId === question.id && !skipRevealConfirm}
+                    onRequest={requestReveal}
+                  />
                 </div>
               </article>
             </li>
@@ -234,6 +288,17 @@ export function TiCozelContest({ questions, slideshow = false }: TiCozelContestP
           alt={`Увеличенная картинка задания №${activeImage.position}`}
           title={`Картинка задания №${activeImage.position}`}
           onClose={closeImage}
+        />
+      ) : null}
+
+      {confirmQuestion ? (
+        <AnswerRevealDialog
+          questionPosition={confirmQuestion.position}
+          pending={Boolean(revealPending[confirmQuestion.id])}
+          error={revealError[confirmQuestion.id]}
+          confirmDisabled={hasPendingAnswerCheck}
+          onCancel={cancelReveal}
+          onConfirm={confirmReveal}
         />
       ) : null}
     </div>

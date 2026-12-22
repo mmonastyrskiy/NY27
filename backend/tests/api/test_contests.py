@@ -1495,3 +1495,137 @@ def test_repository_music_contest_is_soon_without_committed_tracks(client: TestC
 
     for answer in MUSIC_ANSWERS:
         assert answer not in response.text
+
+
+def _open_all_contests_for_reveal(settings: Settings) -> None:
+    _write_manifest(
+        settings,
+        questions=_questions(11, accepted={4: ["на фига козе баян"]}),
+    )
+    _write_images(settings, range(1, 12))
+    _write_emoji_manifest(settings)
+    _write_music_manifest(settings)
+    _write_tracks(settings, range(1, 17))
+
+
+def test_reveal_returns_canonical_answer_for_all_formats_without_side_effects(
+    settings: Settings,
+    app: FastAPI,
+) -> None:
+    _open_all_contests_for_reveal(settings)
+    cases = [
+        ("ti-cozel", "q04", ANSWER_TEXTS[3], "на фига козе баян"),
+        ("emoji", "q04", EMOJI_ANSWER_TEXTS[3], "двенадцать месяцев"),
+        ("music", "q16", MUSIC_ANSWERS[15], "У леса на опушке"),
+    ]
+
+    with TestClient(app) as client:
+        with app.state.session_factory() as session:
+            media_before = session.query(Media).count()
+
+        for slug, question_id, canonical, accepted_variant in cases:
+            questions_url = f"/api/v1/contests/{slug}/questions"
+            questions_before = client.get(questions_url)
+            contests_before = client.get("/api/v1/contests")
+            assert questions_before.status_code == 200
+            assert contests_before.status_code == 200
+            assert canonical not in questions_before.text
+            assert "accepted" not in questions_before.text
+
+            reveal_url = f"/api/v1/contests/{slug}/reveal"
+            first = client.post(reveal_url, json={"question_id": question_id})
+            assert first.status_code == 200
+            body = first.json()
+            assert body == {"question_id": question_id, "answer": canonical}
+            assert body["answer"] != accepted_variant
+            assert "accepted" not in body
+            assert "correct" not in body
+
+            # Явное раскрытие разрешено повторять: ответ тот же, побочных эффектов нет.
+            repeated = client.post(reveal_url, json={"question_id": question_id})
+            assert repeated.status_code == 200
+            assert repeated.json() == body
+
+            # Публичные GET-контракты не изменились после раскрытия.
+            assert client.get(questions_url).json() == questions_before.json()
+            assert client.get("/api/v1/contests").json() == contests_before.json()
+            assert canonical not in client.get(questions_url).text
+
+        with app.state.session_factory() as session:
+            assert session.query(Media).count() == media_before
+
+        # Проверка ответа не изменилась: неверный не раскрывает канон,
+        # верный (в том числе через accepted) возвращает каноническую строку.
+        wrong = client.post(
+            "/api/v1/contests/ti-cozel/answers",
+            json={"question_id": "q04", "answer": "неверный вариант"},
+        )
+        assert wrong.status_code == 200
+        assert wrong.json() == {"question_id": "q04", "correct": False}
+        assert "answer" not in wrong.json()
+
+        correct = client.post(
+            "/api/v1/contests/ti-cozel/answers",
+            json={"question_id": "q04", "answer": "на фига козе баян"},
+        )
+        assert correct.status_code == 200
+        assert correct.json() == {
+            "question_id": "q04",
+            "correct": True,
+            "answer": ANSWER_TEXTS[3],
+        }
+
+
+def test_reveal_errors_match_answer_contract(settings: Settings) -> None:
+    _write_manifest(settings, questions=_questions(11))
+    _write_images(settings, range(1, 12))
+
+    with TestClient(create_app(settings)) as client:
+        unknown_contest = client.post(
+            "/api/v1/contests/unknown/reveal",
+            json={"question_id": "q01"},
+        )
+        assert unknown_contest.status_code == 404
+        assert set(unknown_contest.json()) == {"detail", "code"}
+        assert unknown_contest.json()["code"] == "contest_not_found"
+        assert unknown_contest.json()["detail"]
+
+        unknown_question = client.post(
+            "/api/v1/contests/ti-cozel/reveal",
+            json={"question_id": "q99"},
+        )
+        assert unknown_question.status_code == 404
+        assert set(unknown_question.json()) == {"detail", "code"}
+        assert unknown_question.json()["code"] == "question_not_found"
+        assert unknown_question.json()["detail"]
+
+        for payload in (
+            {"question_id": ""},
+            {"question_id": "   "},
+            {"question_id": "\t\n"},
+            {},
+        ):
+            response = client.post("/api/v1/contests/ti-cozel/reveal", json=payload)
+            assert response.status_code == 422, payload
+
+        # Конкурс стал неготовым: порядок проверок совпадает с /answers —
+        # сначала конкурс и вопрос, затем готовность.
+        _write_manifest(settings, questions=_questions(9), question_count=11)
+        unknown_in_soon = client.post(
+            "/api/v1/contests/ti-cozel/reveal",
+            json={"question_id": "q99"},
+        )
+        assert unknown_in_soon.status_code == 404
+        assert unknown_in_soon.json()["code"] == "question_not_found"
+
+        not_ready = client.post(
+            "/api/v1/contests/ti-cozel/reveal",
+            json={"question_id": "q01"},
+        )
+        assert not_ready.status_code == 409
+        assert set(not_ready.json()) == {"detail", "code"}
+        assert not_ready.json()["code"] == "contest_not_ready"
+        assert not_ready.json()["detail"]
+
+        # Явный GET-маршрута раскрытия не существует: ответы только через POST.
+        assert client.get("/api/v1/contests/ti-cozel/reveal").status_code == 405

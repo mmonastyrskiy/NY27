@@ -42,6 +42,7 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       API_URL_INTERNAL: http://backend:8000
       RANDOM_ORDER: ${RANDOM_ORDER:-1}
+      REVEAL_WITHOUT_CONFIRM: ${REVEAL_WITHOUT_CONFIRM:-0}
     ports:
       - "3000:3000"
     depends_on:

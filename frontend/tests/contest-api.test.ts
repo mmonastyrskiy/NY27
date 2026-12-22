@@ -7,6 +7,7 @@ import {
   isEmojiContestQuestion,
   isImageContestQuestion,
   isMusicContestQuestion,
+  revealContestAnswer,
   submitContestAnswer,
 } from "@/lib/api";
 
@@ -79,6 +80,52 @@ describe("API конкурсов", () => {
       message: "Конкурс ещё не готов",
     });
     await expect(fetchContestQuestions("ti-cozel")).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("явно раскрывает ответ POST-запросом с закодированным slug и question_id", async () => {
+    const result = { question_id: "q04", answer: "Карнавальная ночь" };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(revealContestAnswer("ti cozel", "q04")).resolves.toEqual(result);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/contests/ti%20cozel/reveal",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question_id: "q04" }),
+      },
+    );
+  });
+
+  it("превращает ошибку раскрытия в ApiError с detail, статусом и кодом", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ detail: "Вопрос не найден", code: "question_not_found" }, 404),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const request = revealContestAnswer("emoji", "q99");
+    await expect(request).rejects.toBeInstanceOf(ApiError);
+    await expect(request).rejects.toMatchObject({
+      name: "ApiError",
+      status: 404,
+      code: "question_not_found",
+      message: "Вопрос не найден",
+    });
+  });
+
+  it("превращает не-JSON ошибку раскрытия в ApiError со статусом", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("bad gateway", { status: 502 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(revealContestAnswer("music", "q01")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 502,
+      message: "Запрос не выполнен (HTTP 502)",
+    });
   });
 
   it("распознаёт music-вопрос и не путает его с другими форматами", () => {
