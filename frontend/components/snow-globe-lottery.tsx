@@ -215,6 +215,7 @@ export function SnowGlobeLottery() {
   const [hiddenHistoryTurnId, setHiddenHistoryTurnId] = useState<string | null>(null);
   const [confetti, setConfetti] = useState<ConfettiScene | null>(null);
   const [revealAnimating, setRevealAnimating] = useState(false);
+  const [snowWhirlActive, setSnowWhirlActive] = useState(false);
 
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
@@ -226,6 +227,7 @@ export function SnowGlobeLottery() {
   const restoreFocusRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const confettiKeyRef = useRef(0);
+  const snowWhirlTokenRef = useRef(0);
 
   const schedule = useCallback((callback: () => void, delay: number): void => {
     if (typeof window === "undefined") {
@@ -241,6 +243,23 @@ export function SnowGlobeLottery() {
       Math.max(0, delay),
     );
     timersRef.current.add(timerId);
+  }, []);
+
+  // Вихрь снежинок усиливаем ровно на длительность CSS-анимации покачивания,
+  // а не на всё время ожидания ответа сервера.
+  const startSnowWhirl = useCallback((): void => {
+    const token = (snowWhirlTokenRef.current += 1);
+    setSnowWhirlActive(true);
+    schedule(() => {
+      if (snowWhirlTokenRef.current === token) {
+        setSnowWhirlActive(false);
+      }
+    }, SHAKE_DURATION_MS);
+  }, [schedule]);
+
+  const stopSnowWhirl = useCallback((): void => {
+    snowWhirlTokenRef.current += 1;
+    setSnowWhirlActive(false);
   }, []);
 
   const applyLoadedState = useCallback((data: SnowGlobeState): void => {
@@ -419,6 +438,7 @@ export function SnowGlobeLottery() {
       } catch {
         // Звук не должен мешать обработке ошибки.
       }
+      stopSnowWhirl();
 
       let reconciled: SnowGlobeState | null = null;
       try {
@@ -467,7 +487,7 @@ export function SnowGlobeLottery() {
       inFlightRef.current = false;
       setDrawError(errorMessage(error));
     },
-    [presentPrize],
+    [presentPrize, stopSnowWhirl],
   );
 
   const canActivate = Boolean(
@@ -506,11 +526,14 @@ export function SnowGlobeLottery() {
     setDrawError(null);
     setPhase("shaking");
     if (!reducedMotion) {
+      startSnowWhirl();
       try {
         playShake();
       } catch {
         // Звук опционален.
       }
+    } else {
+      stopSnowWhirl();
     }
 
     if (action === "number") {
@@ -591,7 +614,17 @@ export function SnowGlobeLottery() {
         await recoverAfterFailure(action, error, pendingTurnId, startedFrom);
       }
     })();
-  }, [canActivate, dialogResult, globeState, phase, presentPrize, recoverAfterFailure, schedule]);
+  }, [
+    canActivate,
+    dialogResult,
+    globeState,
+    phase,
+    presentPrize,
+    recoverAfterFailure,
+    schedule,
+    startSnowWhirl,
+    stopSnowWhirl,
+  ]);
 
   // Пробел — единая горячая клавиша текущего этапа. Слушатель живёт только
   // пока действие доступно; у чужих элементов и полей Пробел не перехватываем.
@@ -848,7 +881,7 @@ export function SnowGlobeLottery() {
                       : "Встряхнуть снежный шар и получить номер"
                   }
                 >
-                  <SnowGlobeCanvas />
+                  <SnowGlobeCanvas shaking={snowWhirlActive} />
                   <span className="sg-lottery__glow" aria-hidden="true" />
                   {shownPrize ? (
                     <span

@@ -48,6 +48,16 @@ vi.mock("@/components/snow-globe-music", () => ({
   ),
 }));
 
+vi.mock("@/components/snow-globe-canvas", () => ({
+  SnowGlobeCanvas: ({ shaking = false }: { shaking?: boolean }) => (
+    <canvas
+      data-testid="snow-globe-canvas-mock"
+      data-shaking={shaking ? "true" : "false"}
+      aria-hidden="true"
+    />
+  ),
+}));
+
 const GAME: SnowGlobePrizeSnapshot = {
   id: "game",
   emoji: "🎲",
@@ -407,8 +417,12 @@ describe("Компонент «Снежный шар»", () => {
     expect(apiMocks.fetchSnowGlobeState).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("7");
     expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
+    expect(screen.getByTestId("snow-globe-canvas-mock")).toHaveAttribute("data-shaking", "true");
+    await advance(SHAKE_DURATION_MS);
+    expect(screen.getByTestId("snow-globe-canvas-mock")).toHaveAttribute("data-shaking", "false");
+    expect(screen.queryByTestId("snow-globe-gift")).not.toBeInTheDocument();
 
-    await advance(SHAKE_TOTAL_MS);
+    await advance(SHAKE_TOTAL_MS - SHAKE_DURATION_MS);
     expect(screen.getByTestId("snow-globe-gift")).toHaveTextContent("🎲");
     expect(screen.getByText("Подарок уже внутри шара!")).toBeInTheDocument();
     expect(soundMocks.playReveal).toHaveBeenCalledTimes(1);
@@ -457,6 +471,28 @@ describe("Компонент «Снежный шар»", () => {
     await advance(1);
     expect(screen.queryByTestId("snow-globe-confetti")).not.toBeInTheDocument();
     expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
+  });
+
+  it("усиливает вихрь снежинок только пока крутится анимация покачивания", async () => {
+    vi.useFakeTimers();
+    await renderLoaded();
+    apiMocks.startSnowGlobeTurn.mockResolvedValue(TURN);
+    const canvas = () => screen.getByTestId("snow-globe-canvas-mock");
+    expect(canvas()).toHaveAttribute("data-shaking", "false");
+
+    pressSpace();
+    await flushPromises();
+    expect(canvas()).toHaveAttribute("data-shaking", "true");
+
+    await advance(SHAKE_DURATION_MS - 1);
+    expect(canvas()).toHaveAttribute("data-shaking", "true");
+    await advance(1);
+    expect(canvas()).toHaveAttribute("data-shaking", "false");
+    expect(screen.queryByTestId("snow-globe-number")).not.toBeInTheDocument();
+
+    await advance(SHAKE_TOTAL_MS - SHAKE_DURATION_MS);
+    expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("7");
+    expect(canvas()).toHaveAttribute("data-shaking", "false");
   });
 
   it("закрепляет замедленные длительности обоих этапов", () => {
@@ -645,6 +681,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.getByText("Ваш номер: 7. Нажмите Пробел, чтобы узнать приз.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(soundMocks.stopSnowGlobeSound).toHaveBeenCalled();
+    expect(screen.getByTestId("snow-globe-canvas-mock")).toHaveAttribute("data-shaking", "false");
     expect(apiMocks.startSnowGlobeTurn).toHaveBeenCalledTimes(1);
   });
 
@@ -757,12 +794,14 @@ describe("Компонент «Снежный шар»", () => {
     render(<SnowGlobeLottery />);
     await flushPromises();
     expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
+    expect(screen.getByTestId("snow-globe-canvas-mock")).toHaveAttribute("data-shaking", "false");
 
     pressSpace();
     await flushPromises();
     expect(soundMocks.playShake).not.toHaveBeenCalled();
     expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("7");
     expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
+    expect(screen.getByTestId("snow-globe-canvas-mock")).toHaveAttribute("data-shaking", "false");
 
     pressSpace();
     await flushPromises();
