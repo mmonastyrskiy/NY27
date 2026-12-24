@@ -3,25 +3,28 @@
 import { useEffect, useRef } from "react";
 
 import {
-  advanceSnowflakes,
-  createSnowflakes,
-  REDUCED_MOTION_QUERY,
-  type Snowflake,
-} from "@/lib/snowflakes";
+  GLOBE_SNOWFLAKE_ACTIVE_COUNT,
+  advanceSnowGlobeSnowflakes,
+  createSnowGlobeSnowflakes,
+  getSnowGlobeSnowflakeCount,
+  type SnowGlobeSnowflake,
+} from "@/lib/snow-globe-snowflakes";
+import { REDUCED_MOTION_QUERY } from "@/lib/snowflakes";
 
 const MAX_DEVICE_PIXEL_RATIO = 2;
-const SNOWFLAKE_COUNT = 30;
 const FALLBACK_SIZE = 280;
 const SNOWFLAKE_COLOR = "#f4fbff";
 
 function drawSnow(
   context: CanvasRenderingContext2D,
-  flakes: readonly Snowflake[],
+  flakes: readonly SnowGlobeSnowflake[],
   width: number,
   height: number,
+  visibleCount: number,
 ): void {
   context.clearRect(0, 0, width, height);
-  for (const flake of flakes) {
+  for (let index = 0; index < Math.min(visibleCount, flakes.length); index += 1) {
+    const flake = flakes[index];
     const twinkle = 0.75 + 0.25 * Math.sin(flake.phase * 2.1);
     context.globalAlpha = Math.max(0, Math.min(1, flake.opacity * twinkle));
     context.fillStyle = SNOWFLAKE_COLOR;
@@ -33,11 +36,20 @@ function drawSnow(
 }
 
 /**
- * Декоративный canvas-снег внутри шара. При reduced motion рисует статичный
- * кадр, в скрытой вкладке останавливает RAF-цикл и очищает его при unmount.
+ * Декоративный canvas-снег внутри шара: вихрь по эллиптическим орбитам с тремя
+ * слоями глубины. В покое видны 30 снежинок, во время анимации покачивания —
+ * 60 и с усиленным вихрем. При reduced motion рисует статичный кадр, в
+ * скрытой вкладке останавливает RAF.
  */
-export function SnowGlobeCanvas() {
+export interface SnowGlobeCanvasProps {
+  /** Идёт ли сейчас именно CSS-анимация покачивания шара. */
+  shaking?: boolean;
+}
+
+export function SnowGlobeCanvas({ shaking = false }: SnowGlobeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const shakingRef = useRef(shaking);
+  shakingRef.current = shaking;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -51,7 +63,7 @@ export function SnowGlobeCanvas() {
 
     let width = 0;
     let height = 0;
-    let flakes: Snowflake[] = [];
+    let flakes: SnowGlobeSnowflake[] = [];
     let frameId: number | null = null;
     let lastTimestamp = 0;
     let disposed = false;
@@ -62,7 +74,14 @@ export function SnowGlobeCanvas() {
 
     const draw = () => {
       if (width > 0 && height > 0) {
-        drawSnow(context, flakes, width, height);
+        const shakingNow = shakingRef.current && !prefersReducedMotion();
+        drawSnow(
+          context,
+          flakes,
+          width,
+          height,
+          getSnowGlobeSnowflakeCount(shakingNow),
+        );
       }
     };
 
@@ -80,7 +99,13 @@ export function SnowGlobeCanvas() {
       }
       const deltaSeconds = lastTimestamp === 0 ? 0 : (timestamp - lastTimestamp) / 1000;
       lastTimestamp = timestamp;
-      advanceSnowflakes(flakes, deltaSeconds, width, height);
+      advanceSnowGlobeSnowflakes(
+        flakes,
+        deltaSeconds,
+        width,
+        height,
+        shakingRef.current ? 1 : 0,
+      );
       draw();
       frameId = requestAnimationFrame(tick);
     };
@@ -102,7 +127,7 @@ export function SnowGlobeCanvas() {
       if (typeof context.setTransform === "function") {
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      flakes = createSnowflakes(SNOWFLAKE_COUNT, width, height);
+      flakes = createSnowGlobeSnowflakes(GLOBE_SNOWFLAKE_ACTIVE_COUNT, width, height);
       draw();
     };
 

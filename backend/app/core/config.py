@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     # значение `1`; отсутствие переменной, `0`, пустая строка и любое другое
     # значение означают запрошенный продовый каталог из SQLite.
     snow_globe_use_mock: str = "1"
+    # Верхняя граница номеров «Снежного шара» (1..N). Читается при старте
+    # backend; перезапуск одновременно начинает новую номерную сессию.
+    snow_globe_n: int = Field(default=15, ge=1)
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -61,6 +61,16 @@ class SnowGlobeNotReadyError(AppError):
     code = "snow_globe_not_ready"
 
 
+class SnowGlobeNumbersExhaustedError(AppError):
+    status_code = status.HTTP_409_CONFLICT
+    code = "snow_globe_numbers_exhausted"
+
+
+class SnowGlobeTurnNotCurrentError(AppError):
+    status_code = status.HTTP_409_CONFLICT
+    code = "snow_globe_turn_not_current"
+
+
 async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,

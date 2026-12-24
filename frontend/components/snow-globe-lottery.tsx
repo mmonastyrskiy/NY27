@@ -6,39 +6,51 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type TouchEvent as ReactTouchEvent,
 } from "react";
 
 import { SnowGlobeCanvas } from "@/components/snow-globe-canvas";
+import { SnowGlobeMusicControl } from "@/components/snow-globe-music";
 import { SnowGlobePrizeDialog } from "@/components/snow-globe-prize-dialog";
 import {
-  drawSnowGlobePrize,
   fetchSnowGlobeState,
-  type SnowGlobeDrawResult,
+  revealSnowGlobePrize,
+  startSnowGlobeTurn,
+  type SnowGlobeHistoryEntry,
   type SnowGlobePrizeSnapshot,
+  type SnowGlobeRevealResult,
   type SnowGlobeState,
+  type SnowGlobeTurnResult,
 } from "@/lib/api";
 import {
+  SHAKE_DURATION_MS,
   disposeSnowGlobeSound,
   playReveal,
   playShake,
   stopSnowGlobeSound,
 } from "@/lib/snow-globe-sound";
 
-/** Минимальная длительность встряхивания от начала действия до показа подарка. */
-export const SHAKE_TOTAL_MS = 1400;
+/** Минимальная длительность встряхивания от начала действия до показа результата. */
+export const SHAKE_TOTAL_MS = 3200;
 /** Задержка от показа подарка в шаре до открытия модального окна. */
-export const REVEAL_DIALOG_DELAY_MS = 650;
-const CONFETTI_DURATION_MS = 1400;
+export const REVEAL_DIALOG_DELAY_MS = 1200;
+export const CONFETTI_DURATION_MS = 2200;
+/** Длительность CSS-появления номера/приза (`sg-reveal-pop`). */
+export const REVEAL_POP_MS = 700;
 const CONFETTI_COUNT = 26;
 const SWIPE_THRESHOLD_PX = 24;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const CONFETTI_COLORS = ["#f3cd85", "#7be3d4", "#f6a5b8", "#8bb7ff", "#ffffff"];
+const SPACE_KEYS = new Set([" ", "Spacebar"]);
+const GLOBE_STYLE = {
+  "--sg-shake-duration": `${SHAKE_DURATION_MS}ms`,
+  "--sg-reveal-pop-duration": `${REVEAL_POP_MS}ms`,
+} as CSSProperties;
 
 type Phase = "idle" | "shaking" | "revealing" | "dialog";
+type Action = "number" | "prize";
 
 interface ConfettiPiece {
   id: number;
@@ -52,6 +64,11 @@ interface ConfettiPiece {
 interface ConfettiScene {
   key: number;
   pieces: ConfettiPiece[];
+}
+
+interface DialogResult {
+  number: number;
+  prize: SnowGlobePrizeSnapshot;
 }
 
 function prefersReducedMotion(): boolean {
@@ -81,51 +98,110 @@ function errorMessage(error: unknown): string {
   return "Не удалось выполнить запрос. Попробуйте ещё раз.";
 }
 
-function errorCode(error: unknown): string | undefined {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof (error as { code?: unknown }).code === "string"
-  ) {
-    return (error as { code: string }).code;
-  }
-  return undefined;
-}
-
 function createConfettiPieces(): ConfettiPiece[] {
   return Array.from({ length: CONFETTI_COUNT }, (_, index) => ({
     id: index,
     left: Math.round(Math.random() * 96),
     delay: Number((Math.random() * 0.18).toFixed(2)),
-    duration: Number((0.9 + Math.random() * 0.45).toFixed(2)),
+    duration: Number((1.5 + Math.random() * 0.55).toFixed(2)),
     color: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
     rotation: Math.round(Math.random() * 360),
   }));
 }
 
-/** Обновить остатки/статус/источник по успешному ответу draw. */
-function applyDrawResult(current: SnowGlobeState, result: SnowGlobeDrawResult): SnowGlobeState {
+function applyTurnStarted(current: SnowGlobeState, turn: SnowGlobeTurnResult): SnowGlobeState {
+  const alreadyIssued = current.stage === 2;
+  const issued = alreadyIssued
+    ? current.numbers.issued
+    : Math.min(current.numbers.n, current.numbers.issued + 1);
   return {
     ...current,
-    requested_source: result.requested_source,
-    source: result.source,
-    fallback_to_mock: result.fallback_to_mock,
-    status: result.status,
-    prizes: current.prizes.map((prize) =>
-      prize.id === result.prize.id
-        ? { ...prize, quantity_remaining: Math.max(0, prize.quantity_remaining - 1) }
-        : prize,
-    ),
+    stage: 2,
+    pending_turn: {
+      id: turn.turn_id,
+      number: turn.number,
+      opened_at: turn.opened_at,
+    },
+    numbers: {
+      ...current.numbers,
+      issued,
+      available: current.numbers.n - issued,
+    },
   };
+}
+
+function applyRevealResult(
+  current: SnowGlobeState,
+  result: SnowGlobeRevealResult,
+): SnowGlobeState {
+  const alreadyInHistory = current.history.some((entry) => entry.turn_id === result.turn_id);
+  const prizes = current.prizes.map((prize) =>
+    !alreadyInHistory && prize.id === result.prize.id
+      ? { ...prize, quantity_remaining: Math.max(0, prize.quantity_remaining - 1) }
+      : prize,
+  );
+  const status = prizes.length === 0
+    ? "not_ready"
+    : prizes.some((prize) => prize.quantity_remaining > 0)
+      ? "open"
+      : "sold_out";
+  return {
+    ...current,
+    stage: 1,
+    pending_turn: null,
+    status,
+    prizes,
+    history: alreadyInHistory
+      ? current.history
+      : [
+          {
+            turn_id: result.turn_id,
+            number: result.number,
+            prize: result.prize,
+            drawn_at: result.drawn_at,
+          },
+          ...current.history,
+        ],
+  };
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable) {
+    return true;
+  }
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable], [role="textbox"], [role="searchbox"], [role="combobox"]',
+    ),
+  );
+}
+
+function isForeignInteractiveTarget(
+  target: EventTarget | null,
+  mainButton: HTMLButtonElement | null,
+  sphereButton: HTMLButtonElement | null,
+): boolean {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  const control = target.closest(
+    'a[href], button, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"]',
+  );
+  if (!control) {
+    return false;
+  }
+  return control !== mainButton && control !== sphereButton;
 }
 
 /**
  * Лотерея «Новогодний снежный шар».
  *
- * Состояние загружается с сервера; ход отправляется ровно один раз, повторные
- * действия блокируются. При ошибке автоматического повтора draw нет: клиент
- * перезапрашивает GET и сравнивает `draws_count` с числом до запроса.
+ * Первый этап выдаёт уникальный номер, второй — выбирает приз и завершает ход.
+ * Номерной пул, ожидающий ход и история находятся на сервере. Клиент хранит
+ * только анимацию текущего перехода и перечитывает GET после успеха/ошибки.
  */
 export function SnowGlobeLottery() {
   const [globeState, setGlobeState] = useState<SnowGlobeState | null>(null);
@@ -133,19 +209,25 @@ export function SnowGlobeLottery() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [drawError, setDrawError] = useState<string | null>(null);
+  const [visibleNumber, setVisibleNumber] = useState<number | null>(null);
   const [shownPrize, setShownPrize] = useState<SnowGlobePrizeSnapshot | null>(null);
-  const [dialogPrize, setDialogPrize] = useState<SnowGlobePrizeSnapshot | null>(null);
+  const [dialogResult, setDialogResult] = useState<DialogResult | null>(null);
+  const [hiddenHistoryTurnId, setHiddenHistoryTurnId] = useState<string | null>(null);
   const [confetti, setConfetti] = useState<ConfettiScene | null>(null);
+  const [revealAnimating, setRevealAnimating] = useState(false);
+  const [snowWhirlActive, setSnowWhirlActive] = useState(false);
 
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
   const timersRef = useRef<Set<number>>(new Set());
   const mainButtonRef = useRef<HTMLButtonElement>(null);
+  const sphereButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(false);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const confettiKeyRef = useRef(0);
+  const snowWhirlTokenRef = useRef(0);
 
   const schedule = useCallback((callback: () => void, delay: number): void => {
     if (typeof window === "undefined") {
@@ -163,7 +245,40 @@ export function SnowGlobeLottery() {
     timersRef.current.add(timerId);
   }, []);
 
-  const loadState = useCallback(async () => {
+  // Вихрь снежинок усиливаем ровно на длительность CSS-анимации покачивания,
+  // а не на всё время ожидания ответа сервера.
+  const startSnowWhirl = useCallback((): void => {
+    const token = (snowWhirlTokenRef.current += 1);
+    setSnowWhirlActive(true);
+    schedule(() => {
+      if (snowWhirlTokenRef.current === token) {
+        setSnowWhirlActive(false);
+      }
+    }, SHAKE_DURATION_MS);
+  }, [schedule]);
+
+  const stopSnowWhirl = useCallback((): void => {
+    snowWhirlTokenRef.current += 1;
+    setSnowWhirlActive(false);
+  }, []);
+
+  const applyLoadedState = useCallback((data: SnowGlobeState): void => {
+    setGlobeState(data);
+    if (data.stage === 2 && data.pending_turn) {
+      setVisibleNumber(data.pending_turn.number);
+      setShownPrize(null);
+    } else {
+      setVisibleNumber(null);
+      setShownPrize(data.history[0]?.prize ?? null);
+    }
+    setDialogResult(null);
+    setHiddenHistoryTurnId(null);
+    setPhase("idle");
+    setDrawError(null);
+    inFlightRef.current = false;
+  }, []);
+
+  const loadState = useCallback(async (): Promise<void> => {
     setLoading(true);
     setLoadError(null);
     try {
@@ -171,23 +286,18 @@ export function SnowGlobeLottery() {
       if (!mountedRef.current) {
         return;
       }
-      setGlobeState(data);
-      setShownPrize(data.last_draw?.prize ?? null);
-      setDialogPrize(null);
-      setPhase("idle");
-      setDrawError(null);
-      inFlightRef.current = false;
+      applyLoadedState(data);
     } catch (error: unknown) {
-      if (!mountedRef.current) {
-        return;
+      if (mountedRef.current) {
+        setDrawError(null);
+        setLoadError(errorMessage(error));
       }
-      setLoadError(errorMessage(error));
     } finally {
       if (mountedRef.current) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [applyLoadedState]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -213,21 +323,48 @@ export function SnowGlobeLottery() {
     if (!element) {
       return;
     }
-    if (dialogPrize) {
+    if (dialogResult) {
       element.setAttribute("inert", "");
     } else {
       element.removeAttribute("inert");
     }
-  }, [dialogPrize]);
+  }, [dialogResult]);
 
   // Возврат фокуса на элемент, который открыл окно (после снятия inert).
   useEffect(() => {
-    if (!dialogPrize && restoreFocusRef.current) {
+    if (!dialogResult && restoreFocusRef.current) {
       restoreFocusRef.current = false;
       const target = openerRef.current ?? mainButtonRef.current;
       target?.focus();
     }
-  }, [dialogPrize]);
+  }, [dialogResult]);
+
+  // После появления номера Пробел должен работать сразу, без ручного поиска кнопки.
+  useEffect(() => {
+    if (
+      phase === "idle" &&
+      !dialogResult &&
+      globeState?.stage === 2 &&
+      visibleNumber !== null
+    ) {
+      mainButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [dialogResult, globeState?.stage, phase, visibleNumber]);
+
+  // Если другой клиент успел начать следующий ход, пока был открыт приз,
+  // после закрытия окна показываем уже назначенный новый номер.
+  useEffect(() => {
+    if (
+      phase === "idle" &&
+      dialogResult === null &&
+      globeState?.stage === 2 &&
+      globeState.pending_turn &&
+      visibleNumber === null
+    ) {
+      setShownPrize(null);
+      setVisibleNumber(globeState.pending_turn.number);
+    }
+  }, [dialogResult, globeState?.pending_turn, globeState?.stage, phase, visibleNumber]);
 
   const showConfetti = useCallback(() => {
     confettiKeyRef.current += 1;
@@ -235,29 +372,20 @@ export function SnowGlobeLottery() {
     schedule(() => setConfetti(null), CONFETTI_DURATION_MS);
   }, [schedule]);
 
-  const revealPrize = useCallback(
-    (
-      prize: SnowGlobePrizeSnapshot,
-      number: number,
-      drawnAt: string,
-      waitMs: number,
-      reducedMotion: boolean,
-    ) => {
+  const presentPrize = useCallback(
+    (prize: SnowGlobePrizeSnapshot, number: number, waitMs: number): void => {
+      const reducedMotion = prefersReducedMotion();
       const show = () => {
         if (!mountedRef.current) {
           return;
         }
         setShownPrize(prize);
-        setGlobeState((current) =>
-          current
-            ? {
-                ...current,
-                draws_count: number,
-                last_draw: { number, prize, drawn_at: drawnAt },
-              }
-            : current,
-        );
+        setVisibleNumber(null);
         setPhase("revealing");
+        if (!reducedMotion) {
+          setRevealAnimating(true);
+          schedule(() => setRevealAnimating(false), REVEAL_POP_MS);
+        }
         try {
           playReveal();
         } catch {
@@ -270,7 +398,7 @@ export function SnowGlobeLottery() {
           if (!mountedRef.current) {
             return;
           }
-          setDialogPrize(prize);
+          setDialogResult({ prize, number });
           setPhase("dialog");
         };
         if (reducedMotion) {
@@ -291,21 +419,95 @@ export function SnowGlobeLottery() {
 
   const handleCloseDialog = useCallback(() => {
     restoreFocusRef.current = true;
-    setDialogPrize(null);
+    // Новый приз появляется в истории только после закрытия модального окна.
+    setHiddenHistoryTurnId(null);
+    setDialogResult(null);
     setPhase("idle");
     inFlightRef.current = false;
   }, []);
 
-  const handleShake = useCallback(() => {
-    if (inFlightRef.current) {
-      return;
-    }
+  const recoverAfterFailure = useCallback(
+    async (
+      action: Action,
+      error: unknown,
+      turnId: string | null,
+      previous: SnowGlobeState,
+    ): Promise<void> => {
+      try {
+        stopSnowGlobeSound?.();
+      } catch {
+        // Звук не должен мешать обработке ошибки.
+      }
+      stopSnowWhirl();
+
+      let reconciled: SnowGlobeState | null = null;
+      try {
+        reconciled = await fetchSnowGlobeState();
+      } catch {
+        reconciled = null;
+      }
+      if (!mountedRef.current) {
+        return;
+      }
+
+      if (reconciled) {
+        setGlobeState(reconciled);
+
+        if (action === "number" && reconciled.stage === 2 && reconciled.pending_turn) {
+          setDrawError(null);
+          setShownPrize(null);
+          setVisibleNumber(reconciled.pending_turn.number);
+          setPhase("idle");
+          inFlightRef.current = false;
+          return;
+        }
+
+        const completedEntry = turnId
+          ? reconciled.history.find((entry) => entry.turn_id === turnId)
+          : undefined;
+        if (action === "prize" && completedEntry) {
+          setDrawError(null);
+          setHiddenHistoryTurnId(completedEntry.turn_id);
+          presentPrize(completedEntry.prize, completedEntry.number, 0);
+          return;
+        }
+
+        if (reconciled.stage === 2 && reconciled.pending_turn) {
+          setVisibleNumber(reconciled.pending_turn.number);
+          setShownPrize(null);
+        } else {
+          setVisibleNumber(null);
+          setShownPrize(reconciled.history[0]?.prize ?? null);
+        }
+      } else {
+        setGlobeState(previous);
+      }
+
+      setPhase("idle");
+      inFlightRef.current = false;
+      setDrawError(errorMessage(error));
+    },
+    [presentPrize, stopSnowWhirl],
+  );
+
+  const canActivate = Boolean(
+    globeState &&
+      globeState.status === "open" &&
+      !loading &&
+      phase === "idle" &&
+      dialogResult === null &&
+      (globeState.stage === 2
+        ? globeState.pending_turn !== null
+        : globeState.numbers.available > 0),
+  );
+
+  const handleAction = useCallback(() => {
     if (
-      loading ||
-      phase !== "idle" ||
-      dialogPrize !== null ||
+      inFlightRef.current ||
+      !canActivate ||
       !globeState ||
-      globeState.status !== "open"
+      phase !== "idle" ||
+      dialogResult !== null
     ) {
       return;
     }
@@ -313,141 +515,170 @@ export function SnowGlobeLottery() {
     inFlightRef.current = true;
     const startedAt = Date.now();
     const reducedMotion = prefersReducedMotion();
-    const beforeCount = globeState.draws_count;
+    const startedFrom = globeState;
+    const action: Action = startedFrom.stage === 2 ? "prize" : "number";
+    const pendingTurnId = startedFrom.pending_turn?.id ?? null;
     openerRef.current =
       document.activeElement instanceof HTMLElement && document.activeElement !== document.body
         ? document.activeElement
         : mainButtonRef.current;
 
     setDrawError(null);
-    setShownPrize(null);
     setPhase("shaking");
     if (!reducedMotion) {
+      startSnowWhirl();
       try {
         playShake();
       } catch {
         // Звук опционален.
       }
+    } else {
+      stopSnowWhirl();
+    }
+
+    if (action === "number") {
+      setShownPrize(null);
+      setVisibleNumber(null);
+      void (async () => {
+        try {
+          const turn = await startSnowGlobeTurn();
+          if (!mountedRef.current) {
+            return;
+          }
+          const waitMs = reducedMotion
+            ? 0
+            : Math.max(0, SHAKE_TOTAL_MS - (Date.now() - startedAt));
+          const finish = () => {
+            if (!mountedRef.current) {
+              return;
+            }
+            setGlobeState((current) => (current ? applyTurnStarted(current, turn) : current));
+            setVisibleNumber(turn.number);
+            if (!reducedMotion) {
+              setRevealAnimating(true);
+              schedule(() => setRevealAnimating(false), REVEAL_POP_MS);
+            }
+            setPhase("idle");
+            inFlightRef.current = false;
+          };
+          if (waitMs <= 0) {
+            finish();
+          } else {
+            schedule(finish, waitMs);
+          }
+        } catch (error: unknown) {
+          if (!mountedRef.current) {
+            return;
+          }
+          await recoverAfterFailure(action, error, pendingTurnId, startedFrom);
+        }
+      })();
+      return;
+    }
+
+    if (!pendingTurnId) {
+      inFlightRef.current = false;
+      setPhase("idle");
+      return;
     }
 
     void (async () => {
       try {
-        const result = await drawSnowGlobePrize();
+        const result = await revealSnowGlobePrize(pendingTurnId);
         if (!mountedRef.current) {
           return;
         }
-        setGlobeState((current) => (current ? applyDrawResult(current, result) : current));
+        setHiddenHistoryTurnId(result.turn_id);
+
+        let refreshed: SnowGlobeState | null = null;
+        try {
+          refreshed = await fetchSnowGlobeState();
+        } catch {
+          refreshed = null;
+        }
+        if (!mountedRef.current) {
+          return;
+        }
+        setGlobeState((current) =>
+          refreshed ?? (current ? applyRevealResult(current, result) : current),
+        );
+
         const waitMs = reducedMotion
           ? 0
           : Math.max(0, SHAKE_TOTAL_MS - (Date.now() - startedAt));
-        revealPrize(
-          result.prize,
-          result.number,
-          result.drawn_at,
-          waitMs,
-          reducedMotion,
-        );
+        presentPrize(result.prize, result.number, waitMs);
       } catch (error: unknown) {
         if (!mountedRef.current) {
           return;
         }
-        try {
-          stopSnowGlobeSound?.();
-        } catch {
-          // Звук не должен мешать обработке ошибки.
-        }
-
-        let reconciled: SnowGlobeState | null = null;
-        try {
-          reconciled = await fetchSnowGlobeState();
-        } catch {
-          reconciled = null;
-        }
-        if (!mountedRef.current) {
-          return;
-        }
-
-        const code = errorCode(error);
-
-        if (reconciled) {
-          let effective = reconciled;
-          if (code === "snow_globe_sold_out" && effective.status === "open") {
-            effective = {
-              ...effective,
-              status: "sold_out",
-              prizes: effective.prizes.map((prize) => ({
-                ...prize,
-                quantity_remaining: 0,
-              })),
-            };
-          }
-          if (code === "snow_globe_not_ready" && effective.status !== "not_ready") {
-            effective = { ...effective, status: "not_ready", prizes: [] };
-          }
-          setGlobeState(effective);
-
-          if (effective.draws_count > beforeCount && effective.last_draw) {
-            // Сервер уже записал ход: показываем его без повторного draw.
-            setDrawError(null);
-            revealPrize(
-              effective.last_draw.prize,
-              effective.last_draw.number,
-              effective.last_draw.drawn_at,
-              0,
-              prefersReducedMotion(),
-            );
-            return;
-          }
-
-          setShownPrize(effective.last_draw?.prize ?? null);
-          setPhase("idle");
-          inFlightRef.current = false;
-          setDrawError(
-            effective.status === "open" ? errorMessage(error) : null,
-          );
-          return;
-        }
-
-        if (code === "snow_globe_sold_out") {
-          setGlobeState((current) =>
-            current
-              ? {
-                  ...current,
-                  status: "sold_out",
-                  prizes: current.prizes.map((prize) => ({
-                    ...prize,
-                    quantity_remaining: 0,
-                  })),
-                }
-              : current,
-          );
-          setDrawError(null);
-        } else if (code === "snow_globe_not_ready") {
-          setGlobeState((current) =>
-            current ? { ...current, status: "not_ready", prizes: [] } : current,
-          );
-          setDrawError(null);
-        } else {
-          setDrawError(errorMessage(error));
-        }
-        setPhase("idle");
-        inFlightRef.current = false;
+        await recoverAfterFailure(action, error, pendingTurnId, startedFrom);
       }
     })();
-  }, [dialogPrize, globeState, loading, phase, revealPrize]);
+  }, [
+    canActivate,
+    dialogResult,
+    globeState,
+    phase,
+    presentPrize,
+    recoverAfterFailure,
+    schedule,
+    startSnowWhirl,
+    stopSnowWhirl,
+  ]);
 
-  const handleSphereKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-      if (event.repeat) {
+  // Пробел — единая горячая клавиша текущего этапа. Слушатель живёт только
+  // пока действие доступно; у чужих элементов и полей Пробел не перехватываем.
+  useEffect(() => {
+    if (!canActivate || dialogResult !== null || phase !== "idle") {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.isComposing
+      ) {
         return;
       }
-      if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
-        event.preventDefault();
-        handleShake();
+      if (event.code !== "Space" && !SPACE_KEYS.has(event.key)) {
+        return;
       }
-    },
-    [handleShake],
-  );
+      if (
+        isEditableTarget(event.target) ||
+        isEditableTarget(document.activeElement)
+      ) {
+        return;
+      }
+      if (
+        isForeignInteractiveTarget(
+          event.target,
+          mainButtonRef.current,
+          sphereButtonRef.current,
+        ) ||
+        isForeignInteractiveTarget(
+          document.activeElement,
+          mainButtonRef.current,
+          sphereButtonRef.current,
+        )
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) {
+        return;
+      }
+
+      event.preventDefault();
+      handleAction();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [canActivate, dialogResult, handleAction, phase]);
 
   const startDrag = useCallback((x: number, y: number) => {
     pointerStartRef.current = { x, y };
@@ -462,10 +693,10 @@ export function SnowGlobeLottery() {
       }
       const distance = Math.hypot(x - start.x, y - start.y);
       if (Number.isFinite(distance) && distance >= SWIPE_THRESHOLD_PX) {
-        handleShake();
+        handleAction();
       }
     },
-    [handleShake],
+    [handleAction],
   );
 
   const handlePointerDown = useCallback(
@@ -533,22 +764,37 @@ export function SnowGlobeLottery() {
   }, []);
 
   const status = globeState?.status ?? null;
-  const canActivate = Boolean(
-    globeState &&
-      globeState.status === "open" &&
-      !loading &&
-      phase === "idle" &&
-      dialogPrize === null,
+  const stage = globeState?.stage ?? 1;
+  const hasHistory = (globeState?.history.length ?? 0) > 0;
+  const numbersExhausted = Boolean(
+    globeState && stage === 1 && status === "open" && globeState.numbers.available <= 0,
   );
-  const hasDrawn = (globeState?.draws_count ?? 0) > 0;
-  const buttonLabel = hasDrawn ? "Встряхнуть ещё раз" : "Встряхнуть шар";
+  const buttonLabel =
+    stage === 2
+      ? "Встряхнуть ещё раз — узнать приз"
+      : hasHistory
+        ? "Встряхнуть ещё раз — узнать номер"
+        : "Встряхнуть шар — узнать номер";
   const isShaking = phase === "shaking";
   const reducedMotionNow = prefersReducedMotion();
+  const musicDucked =
+    !reducedMotionNow &&
+    (phase === "shaking" ||
+      phase === "revealing" ||
+      revealAnimating ||
+      confetti !== null);
+  const visibleHistory = globeState
+    ? globeState.history.filter((entry) => entry.turn_id !== hiddenHistoryTurnId)
+    : [];
 
-  let hintText = "Тапните по шару, проведите по нему или нажмите кнопку";
-  if (isShaking) {
-    hintText = "Шар крутится…";
-  } else if (globeState && (globeState.draws_count > 0 || shownPrize)) {
+  let hintText = "Нажмите Пробел, тапните по шару или нажмите кнопку — получите номер.";
+  if (status !== "open" || numbersExhausted) {
+    hintText = "Сейчас встряхнуть шар нельзя.";
+  } else if (isShaking) {
+    hintText = stage === 2 ? "Шар крутится… ищем приз" : "Шар крутится… ищем номер";
+  } else if (stage === 2 && visibleNumber !== null) {
+    hintText = `Ваш номер: ${visibleNumber}. Нажмите Пробел, чтобы узнать приз.`;
+  } else if (shownPrize) {
     hintText = "Подарок уже внутри шара!";
   }
 
@@ -557,11 +803,14 @@ export function SnowGlobeLottery() {
       <div ref={contentRef} className="sg-lottery__content">
         <header className="sg-lottery__header">
           <p className="sg-lottery__eyebrow">Новогодний снежный шар · семейная лотерея</p>
-          <h1 className="sg-lottery__title">Встряхни шар — забери подарок</h1>
+          <h1 className="sg-lottery__title">Встряхни шар — пройди два этапа</h1>
           <p className="sg-lottery__lead">
-            Внутри шара — подарки для всей семьи. Один ход — один приз, пока хватает тиража.
+            Сначала шар выдаёт ваш номер, затем следующим встряхиванием — приз. Каждый номер
+            выпадает только один раз до перезапуска лотереи.
           </p>
         </header>
+
+        <SnowGlobeMusicControl ducked={musicDucked} />
 
         {globeState?.fallback_to_mock ? (
           <p className="sg-lottery__fallback" role="status">
@@ -571,9 +820,7 @@ export function SnowGlobeLottery() {
         ) : null}
 
         {globeState?.source === "mock" ? (
-          <p className="sg-lottery__demo">
-            Демо-режим: подарки и описания — моковые данные.
-          </p>
+          <p className="sg-lottery__demo">Демо-режим: подарки и описания — моковые данные.</p>
         ) : null}
 
         {loadError ? (
@@ -603,13 +850,21 @@ export function SnowGlobeLottery() {
                   {hintText}
                 </p>
 
+                {canActivate || isShaking ? (
+                  <p className="sg-lottery__shortcut">
+                    Горячая клавиша: <kbd>Пробел</kbd> —{" "}
+                    {stage === 2 ? "узнать приз" : "получить номер"}.
+                  </p>
+                ) : null}
+
                 <button
+                  ref={sphereButtonRef}
                   type="button"
                   className={`sg-lottery__globe${
                     isShaking && !reducedMotionNow ? " shaking" : ""
                   }`}
-                  onClick={handleShake}
-                  onKeyDown={handleSphereKeyDown}
+                  style={GLOBE_STYLE}
+                  onClick={handleAction}
                   onPointerDown={handlePointerDown}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerCancel}
@@ -619,9 +874,14 @@ export function SnowGlobeLottery() {
                   onTouchEnd={handleTouchEnd}
                   disabled={!canActivate}
                   aria-disabled={!canActivate}
-                  aria-label="Встряхнуть снежный шар"
+                  aria-keyshortcuts="Space"
+                  aria-label={
+                    stage === 2
+                      ? "Встряхнуть снежный шар и узнать приз"
+                      : "Встряхнуть снежный шар и получить номер"
+                  }
                 >
-                  <SnowGlobeCanvas />
+                  <SnowGlobeCanvas shaking={snowWhirlActive} />
                   <span className="sg-lottery__glow" aria-hidden="true" />
                   {shownPrize ? (
                     <span
@@ -631,6 +891,14 @@ export function SnowGlobeLottery() {
                     >
                       {shownPrize.emoji}
                     </span>
+                  ) : visibleNumber !== null ? (
+                    <span
+                      className="sg-lottery__number"
+                      data-testid="snow-globe-number"
+                      aria-hidden="true"
+                    >
+                      {visibleNumber}
+                    </span>
                   ) : null}
                 </button>
 
@@ -638,11 +906,18 @@ export function SnowGlobeLottery() {
                   ref={mainButtonRef}
                   type="button"
                   className="sg-button sg-button--gold sg-lottery__shake-button"
-                  onClick={handleShake}
+                  onClick={handleAction}
                   disabled={!canActivate}
+                  aria-keyshortcuts="Space"
                 >
                   {buttonLabel}
                 </button>
+
+                <p className="sg-lottery__numbers" role="status">
+                  {numbersExhausted
+                    ? "Все номера разыграны"
+                    : `Свободных номеров: ${globeState.numbers.available} из ${globeState.numbers.n}`}
+                </p>
 
                 {status === "sold_out" ? (
                   <p className="sg-lottery__sold-out" role="status">
@@ -670,7 +945,7 @@ export function SnowGlobeLottery() {
                     <button
                       type="button"
                       className="sg-button sg-button--ghost"
-                      onClick={handleShake}
+                      onClick={handleAction}
                       disabled={!canActivate}
                     >
                       Повторить
@@ -738,29 +1013,42 @@ export function SnowGlobeLottery() {
               </section>
             </div>
 
-            {globeState.last_draw ? (
-              <section className="sg-lottery__last" aria-labelledby="sg-lottery-last-title">
-                <h2 id="sg-lottery-last-title" className="sg-lottery__section-title">
-                  Последний ход
-                </h2>
-                <p className="sg-lottery__last-number">
-                  Ход № {globeState.last_draw.number}
-                </p>
-                <p className="sg-lottery__last-prize">
-                  <span aria-hidden="true">{globeState.last_draw.prize.emoji}</span>{" "}
-                  {globeState.last_draw.prize.title}
-                </p>
-                <p className="sg-lottery__last-description">
-                  {globeState.last_draw.prize.description}
-                </p>
-              </section>
-            ) : null}
+            <section className="sg-lottery__history" aria-labelledby="sg-lottery-history-title">
+              <h2 id="sg-lottery-history-title" className="sg-lottery__section-title">
+                История
+              </h2>
+              {visibleHistory.length === 0 ? (
+                <p className="sg-lottery__history-empty">Выигрышей пока нет.</p>
+              ) : (
+                <ol className="sg-lottery__history-list">
+                  {visibleHistory.map((entry: SnowGlobeHistoryEntry) => (
+                    <li
+                      key={entry.turn_id}
+                      className="sg-lottery__history-entry"
+                      data-testid="snow-globe-history-entry"
+                    >
+                      <span className="sg-lottery__history-number">
+                        Ваш номер: <strong>{entry.number}</strong>
+                      </span>
+                      <span className="sg-lottery__history-prize">
+                        <span aria-hidden="true">{entry.prize.emoji}</span>{" "}
+                        {entry.prize.title}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
           </>
         ) : null}
       </div>
 
-      {dialogPrize ? (
-        <SnowGlobePrizeDialog prize={dialogPrize} onClose={handleCloseDialog} />
+      {dialogResult ? (
+        <SnowGlobePrizeDialog
+          prize={dialogResult.prize}
+          number={dialogResult.number}
+          onClose={handleCloseDialog}
+        />
       ) : null}
     </div>
   );

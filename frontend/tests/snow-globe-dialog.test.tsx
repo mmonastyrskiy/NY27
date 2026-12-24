@@ -22,6 +22,7 @@ function Harness({ onClose }: { onClose?: () => void }) {
       {open ? (
         <SnowGlobePrizeDialog
           prize={PRIZE}
+          number={37}
           onClose={() => {
             onClose?.();
             setOpen(false);
@@ -35,7 +36,7 @@ function Harness({ onClose }: { onClose?: () => void }) {
 describe("Диалог подарка «Снежного шара»", () => {
   it("имеет доступные роли, подписи, описание и не содержит промокода", () => {
     const onClose = vi.fn();
-    render(<SnowGlobePrizeDialog prize={PRIZE} onClose={onClose} />);
+    render(<SnowGlobePrizeDialog prize={PRIZE} number={37} onClose={onClose} />);
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAttribute("aria-modal", "true");
@@ -46,6 +47,8 @@ describe("Диалог подарка «Снежного шара»", () => {
     expect(document.getElementById(titleId as string)).toHaveTextContent("Ваш подарок");
     expect(document.getElementById(descriptionId as string)).toHaveTextContent(PRIZE.description);
     expect(within(dialog).getByText(PRIZE.title)).toBeInTheDocument();
+    expect(within(dialog).getByText("Ваш номер:")).toBeInTheDocument();
+    expect(within(dialog).getByText("37")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Отлично!" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Закрыть" })).toBeInTheDocument();
     expect(screen.queryByText(/промокод/i)).not.toBeInTheDocument();
@@ -57,7 +60,7 @@ describe("Диалог подарка «Снежного шара»", () => {
   });
 
   it("удерживает фокус по Tab и Shift+Tab внутри окна", () => {
-    render(<SnowGlobePrizeDialog prize={PRIZE} onClose={vi.fn()} />);
+    render(<SnowGlobePrizeDialog prize={PRIZE} number={37} onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog");
     const close = within(dialog).getByRole("button", { name: "Закрыть" });
     const ok = within(dialog).getByRole("button", { name: "Отлично!" });
@@ -72,7 +75,7 @@ describe("Диалог подарка «Снежного шара»", () => {
 
   it("закрывается по Escape, крестику, подложке и «Отлично!», но не по клику внутри", () => {
     const onClose = vi.fn();
-    render(<SnowGlobePrizeDialog prize={PRIZE} onClose={onClose} />);
+    render(<SnowGlobePrizeDialog prize={PRIZE} number={37} onClose={onClose} />);
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -120,7 +120,8 @@ describe("Синтезированный звук «Снежного шара»"
     expect(() => disposeSnowGlobeSound()).not.toThrow();
   });
 
-  it("лениво создаёт контекст, возобновляет его в жесте и планирует 0.72 с без таймеров", () => {
+  it("лениво создаёт контекст, возобновляет его в жесте и планирует 2,8 с без таймеров", () => {
+    expect(SHAKE_DURATION_MS).toBe(2800);
     installAudioContext();
     const context = playShakeContext(playShake);
 

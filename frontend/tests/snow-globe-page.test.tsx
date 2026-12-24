@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
   fetchSnowGlobeState: vi.fn(),
-  drawSnowGlobePrize: vi.fn(),
+  fetchSnowGlobeMusic: vi.fn(),
+  startSnowGlobeTurn: vi.fn(),
+  revealSnowGlobePrize: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -15,14 +17,19 @@ import SnowGlobePage, { metadata } from "@/app/snow-globe/page";
 
 describe("Маршрут /snow-globe", () => {
   beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
     apiMocks.fetchSnowGlobeState.mockReset();
+    apiMocks.fetchSnowGlobeMusic.mockReset();
+    apiMocks.fetchSnowGlobeMusic.mockResolvedValue([]);
     apiMocks.fetchSnowGlobeState.mockResolvedValue({
       requested_source: "mock",
       source: "mock",
       fallback_to_mock: false,
       status: "open",
-      draws_count: 0,
-      last_draw: null,
+      stage: 1,
+      pending_turn: null,
+      numbers: { n: 15, issued: 0, available: 15 },
+      history: [],
       prizes: [
         {
           id: "game",
@@ -44,7 +51,7 @@ describe("Маршрут /snow-globe", () => {
     render(<SnowGlobePage />);
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Встряхни шар — забери подарок" }),
+      await screen.findByRole("heading", { level: 1, name: "Встряхни шар — пройди два этапа" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Настольная игра")).toBeInTheDocument();
     expect(screen.queryByText(/слайд-шоу/i)).not.toBeInTheDocument();

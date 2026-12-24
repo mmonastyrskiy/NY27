@@ -119,4 +119,35 @@ describe("Canvas-снег внутри шара", () => {
     unmount();
     window.matchMedia = originalMatchMedia;
   });
+
+  it("рисует 30 снежинок в покое и 60 только во время покачивания", () => {
+    mockMatchMedia(false);
+    const context = createFakeContext();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(17);
+
+    const { rerender } = render(<SnowGlobeCanvas />);
+    expect(context.arc).toHaveBeenCalledTimes(30);
+
+    rerender(<SnowGlobeCanvas shaking />);
+    const shakingTick = rafSpy.mock.calls.at(-1)?.[0];
+    expect(shakingTick).toBeTypeOf("function");
+    act(() => shakingTick?.(16));
+    expect(context.arc).toHaveBeenCalledTimes(30 + 60);
+
+    rerender(<SnowGlobeCanvas shaking={false} />);
+    const calmTick = rafSpy.mock.calls.at(-1)?.[0];
+    act(() => calmTick?.(32));
+    expect(context.arc).toHaveBeenCalledTimes(30 + 60 + 30);
+  });
+
+  it("при prefers-reduced-motion держит обычные 30 снежинок даже с флагом shaking", () => {
+    mockMatchMedia(true);
+    const context = createFakeContext();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+
+    render(<SnowGlobeCanvas shaking />);
+
+    expect(context.arc).toHaveBeenCalledTimes(30);
+  });
 });
