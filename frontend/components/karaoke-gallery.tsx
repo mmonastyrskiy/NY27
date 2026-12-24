@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { HotkeyHint } from "@/components/hotkey-hint";
 import { KaraokeIcon, MusicNoteIcon, PlayIcon } from "@/components/icons";
 import { VideoPlayer } from "@/components/video-player";
 import { mediaUrl, type MediaItem } from "@/lib/api";
@@ -19,6 +20,7 @@ export function KaraokeGallery({ items }: KaraokeGalleryProps) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const playerShellRef = useRef<HTMLDivElement>(null);
+  const selectedTrackButtonRef = useRef<HTMLButtonElement>(null);
   const previousSelectedId = useRef<number | null>(null);
   const selected =
     selectedId === null ? null : (items.find((item) => item.id === selectedId) ?? null);
@@ -94,6 +96,7 @@ export function KaraokeGallery({ items }: KaraokeGalleryProps) {
             return (
               <li key={item.id}>
                 <button
+                  ref={isSelected ? selectedTrackButtonRef : undefined}
                   type="button"
                   className={`karaoke-track${isSelected ? " is-selected" : ""}`}
                   aria-pressed={isSelected}
@@ -124,6 +127,9 @@ export function KaraokeGallery({ items }: KaraokeGalleryProps) {
             <div className="karaoke-stage__heading" aria-live="polite">
               <p className="karaoke-stage__eyebrow">Сейчас выбрано</p>
               <h2 className="karaoke-stage__title">{karaokeDisplayTitle(selected)}</h2>
+              <HotkeyHint className="karaoke-stage__hotkey">
+                воспроизвести / пауза
+              </HotkeyHint>
             </div>
             <VideoPlayer
               key={selected.id}
@@ -131,6 +137,12 @@ export function KaraokeGallery({ items }: KaraokeGalleryProps) {
               title={karaokeDisplayTitle(selected)}
               autoPlay={false}
               isFullscreen={isFullscreen}
+              spaceShortcut
+              autoFocusPlayButton
+              isSpaceShortcutTarget={(target) => {
+                const button = target.closest("button");
+                return button !== null && button === selectedTrackButtonRef.current;
+              }}
               onToggleFullscreen={() => {
                 void toggleFullscreen();
               }}

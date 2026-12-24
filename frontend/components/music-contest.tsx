@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
 import { ContestRevealControl } from "@/components/contest-reveal-controls";
 import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
+import { HotkeyHint } from "@/components/hotkey-hint";
 import { MusicCard } from "@/components/music-card";
 import {
   isMusicContestQuestion,
@@ -65,6 +66,8 @@ function MusicContestContent({
   skipRevealConfirm,
 }: MusicContestContentProps) {
   const taskListRef = useRef<HTMLUListElement>(null);
+  const visibleTaskRef = useRef<HTMLLIElement>(null);
+  const shouldFocusTaskRef = useRef(false);
   const {
     solved,
     values,
@@ -98,6 +101,18 @@ function MusicContestContent({
     slideshow,
   );
 
+  // После кнопок «Назад»/«Далее» фокус не должен оставаться на кнопке
+  // навигации: иначе следующий Пробел снова переключит слайд. Переводим
+  // его на контейнер нового задания (tabIndex=-1) — тогда Пробел снова
+  // управляет текущей мелодией.
+  useEffect(() => {
+    if (!shouldFocusTaskRef.current) {
+      return;
+    }
+    shouldFocusTaskRef.current = false;
+    visibleTaskRef.current?.focus({ preventScroll: true });
+  }, [currentIndex]);
+
   const scrollToTasks = () => {
     taskListRef.current?.scrollIntoView?.({ block: "start" });
   };
@@ -106,6 +121,7 @@ function MusicContestContent({
     if (currentIndex <= 0) {
       return;
     }
+    shouldFocusTaskRef.current = true;
     cancelReveal();
     goPrevious();
     scrollToTasks();
@@ -115,6 +131,7 @@ function MusicContestContent({
     if (currentIndex >= total - 1) {
       return;
     }
+    shouldFocusTaskRef.current = true;
     cancelReveal();
     goNext();
     scrollToTasks();
@@ -179,6 +196,8 @@ function MusicContestContent({
           return (
             <li
               key={question.id}
+              ref={slideshow ? visibleTaskRef : undefined}
+              tabIndex={slideshow ? -1 : undefined}
               className={`contest-task music-task${
                 isSolved ? " is-solved" : isRevealed ? " is-revealed" : ""
               }`}
@@ -198,6 +217,7 @@ function MusicContestContent({
                     showMeta={false}
                     className="music-task__music"
                     fragmentDurations={FRAGMENT_DURATIONS}
+                    spaceShortcut={slideshow}
                   />
                 </div>
 
@@ -289,12 +309,17 @@ function MusicContestContent({
       </ul>
 
       {slideshow ? (
-        <ContestSlideshowNav
-          current={currentIndex}
-          total={total}
-          onPrevious={handlePreviousSlide}
-          onNext={handleNextSlide}
-        />
+        <>
+          <ContestSlideshowNav
+            current={currentIndex}
+            total={total}
+            onPrevious={handlePreviousSlide}
+            onNext={handleNextSlide}
+          />
+          <HotkeyHint className="contest-hotkey-hint">
+            воспроизвести или приостановить мелодию
+          </HotkeyHint>
+        </>
       ) : null}
 
       <div className="contest-reset">

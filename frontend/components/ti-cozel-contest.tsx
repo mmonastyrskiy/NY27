@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
 import { ContestRevealControl } from "@/components/contest-reveal-controls";
 import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
+import { HotkeyHint } from "@/components/hotkey-hint";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { mediaUrl, type ImageContestQuestion } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
 import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
+import { useSpaceHotkey } from "@/lib/use-space-hotkey";
 
 const CONTEST_SLUG = "ti-cozel";
 
@@ -30,6 +32,8 @@ export function TiCozelContest({
 }: TiCozelContestProps) {
   const [activeImage, setActiveImage] = useState<ImageContestQuestion | null>(null);
   const taskListRef = useRef<HTMLUListElement>(null);
+  const visibleTaskRef = useRef<HTMLLIElement>(null);
+  const shouldFocusTaskRef = useRef(false);
   const closeImage = useCallback(() => setActiveImage(null), []);
   const {
     solved,
@@ -64,6 +68,23 @@ export function TiCozelContest({
     questions,
     slideshow,
   );
+  const visibleQuestion = visibleQuestions[0] ?? null;
+
+  // В слайд-шоу Пробел открывает картинку единственного видимого задания.
+  // Если уже открыт лайтбокс, общий фильтр не пропустит событие (aria-modal).
+  useSpaceHotkey(slideshow && visibleQuestion !== null, () => {
+    if (visibleQuestion) {
+      setActiveImage(visibleQuestion);
+    }
+  });
+
+  useEffect(() => {
+    if (!shouldFocusTaskRef.current) {
+      return;
+    }
+    shouldFocusTaskRef.current = false;
+    visibleTaskRef.current?.focus({ preventScroll: true });
+  }, [currentIndex]);
 
   const scrollToTasks = () => {
     taskListRef.current?.scrollIntoView?.({ block: "start" });
@@ -73,6 +94,7 @@ export function TiCozelContest({
     if (currentIndex <= 0) {
       return;
     }
+    shouldFocusTaskRef.current = true;
     setActiveImage(null);
     cancelReveal();
     goPrevious();
@@ -83,6 +105,7 @@ export function TiCozelContest({
     if (currentIndex >= total - 1) {
       return;
     }
+    shouldFocusTaskRef.current = true;
     setActiveImage(null);
     cancelReveal();
     goNext();
@@ -147,6 +170,8 @@ export function TiCozelContest({
           return (
             <li
               key={question.id}
+              ref={slideshow ? visibleTaskRef : undefined}
+              tabIndex={slideshow ? -1 : undefined}
               className={`contest-task${
                 isSolved ? " is-solved" : isRevealed ? " is-revealed" : ""
               }`}
@@ -162,6 +187,7 @@ export function TiCozelContest({
                     onClick={() => setActiveImage(question)}
                     aria-label={`Увеличить картинку задания №${question.position}`}
                     aria-haspopup="dialog"
+                    aria-keyshortcuts={slideshow ? "Space" : undefined}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -268,12 +294,15 @@ export function TiCozelContest({
       </ul>
 
       {slideshow ? (
-        <ContestSlideshowNav
-          current={currentIndex}
-          total={total}
-          onPrevious={handlePreviousSlide}
-          onNext={handleNextSlide}
-        />
+        <>
+          <ContestSlideshowNav
+            current={currentIndex}
+            total={total}
+            onPrevious={handlePreviousSlide}
+            onNext={handleNextSlide}
+          />
+          <HotkeyHint className="contest-hotkey-hint">увеличить картинку</HotkeyHint>
+        </>
       ) : null}
 
       <div className="contest-reset">

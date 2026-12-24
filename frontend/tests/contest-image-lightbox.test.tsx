@@ -87,6 +87,21 @@ describe("Увеличение картинок конкурса", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("закрывается по Пробелу и возвращает фокус на кнопку-триггер", async () => {
+    const user = userEvent.setup();
+    render(<TiCozelContest questions={questions} />);
+
+    const trigger = screen.getByRole("button", { name: "Увеличить картинку задания №1" });
+    await user.click(trigger);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard(" ");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("закрывается кликом по затемнённому фону", async () => {
     const user = userEvent.setup();
     render(<TiCozelContest questions={questions} />);
