@@ -381,7 +381,9 @@ describe("Компонент «Снежный шар»", () => {
     expect(soundMocks.playReveal).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("snow-globe-confetti")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("snow-globe-history-entry")).toHaveLength(1);
+    // Сервер уже записал приз, но до закрытия окна он в истории не показывается.
+    expect(screen.queryAllByTestId("snow-globe-history-entry")).toHaveLength(0);
+    expect(screen.getByText("Выигрышей пока нет.")).toBeInTheDocument();
 
     await advance(REVEAL_DIALOG_DELAY_MS - 1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -392,6 +394,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(within(dialog).getByText("7")).toBeInTheDocument();
     expect(within(dialog).getByText(GAME.title)).toBeInTheDocument();
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByTestId("snow-globe-history-entry")).toHaveLength(0);
 
     // Пока окно открыто, Пробел не запускает следующий ход.
     const eventFromDialog = new KeyboardEvent("keydown", {
@@ -406,6 +409,9 @@ describe("Компонент «Снежный шар»", () => {
     expect(apiMocks.startSnowGlobeTurn).toHaveBeenCalledTimes(1);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Отлично!" }));
+    const historyEntry = screen.getByTestId("snow-globe-history-entry");
+    expect(within(historyEntry).getByText("7")).toBeInTheDocument();
+    expect(within(historyEntry).getByText(GAME.title)).toBeInTheDocument();
     const again = screen.getByRole("button", { name: "Встряхнуть ещё раз — узнать номер" });
     expect(again).toBeEnabled();
     expect(document.activeElement).toBe(again);
@@ -458,7 +464,68 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("9");
     expect(screen.getByRole("button", { name: "Встряхнуть ещё раз — узнать приз" })).toBeEnabled();
+    expect(screen.getByTestId("snow-globe-history-entry")).toHaveTextContent("7");
     expect(apiMocks.startSnowGlobeTurn).not.toHaveBeenCalled();
+  });
+
+  it("новая запись истории скрыта до закрытия окна, а прежние записи остаются видны", async () => {
+    vi.useFakeTimers();
+    const secondWin: SnowGlobeHistoryEntry = {
+      turn_id: "turn-2",
+      number: 9,
+      prize: PLAID,
+      drawn_at: "2026-12-24T18:12:00Z",
+    };
+    const secondReveal: SnowGlobeRevealResult = {
+      turn_id: secondWin.turn_id,
+      number: secondWin.number,
+      prize: secondWin.prize,
+      drawn_at: secondWin.drawn_at,
+      source: "mock",
+    };
+    const initial = makeState({
+      stage: 2,
+      pending_turn: {
+        id: secondWin.turn_id,
+        number: secondWin.number,
+        opened_at: "2026-12-24T18:11:55Z",
+      },
+      numbers: { n: 15, issued: 2, available: 13 },
+      history: [HISTORY_ENTRY],
+      prizes: [
+        { ...GAME, quantity_total: 1, quantity_remaining: 0 },
+        { ...PLAID, quantity_total: 2, quantity_remaining: 2 },
+      ],
+    });
+    const final = makeState({
+      numbers: { n: 15, issued: 2, available: 13 },
+      history: [secondWin, HISTORY_ENTRY],
+      prizes: [
+        { ...GAME, quantity_total: 1, quantity_remaining: 0 },
+        { ...PLAID, quantity_total: 2, quantity_remaining: 1 },
+      ],
+    });
+    apiMocks.fetchSnowGlobeState
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(final);
+    apiMocks.revealSnowGlobePrize.mockResolvedValue(secondReveal);
+    render(<SnowGlobeLottery />);
+    await flushPromises();
+
+    pressSpace();
+    await flushPromises();
+    await advance(SHAKE_TOTAL_MS);
+
+    // До открытия окна сервер уже вернул обе записи, но новая скрыта.
+    expect(screen.getAllByTestId("snow-globe-history-entry")).toHaveLength(1);
+    expect(screen.getByTestId("snow-globe-history-entry")).toHaveTextContent("7");
+    expect(screen.queryByText(PLAID.title, { selector: ".sg-lottery__history-prize" })).not.toBeInTheDocument();
+    await advance(REVEAL_DIALOG_DELAY_MS);
+    expect(screen.getAllByTestId("snow-globe-history-entry")).toHaveLength(1);
+
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Отлично!" }));
+    expect(screen.getAllByTestId("snow-globe-history-entry")).toHaveLength(2);
+    expect(screen.getAllByTestId("snow-globe-history-entry")[0]).toHaveTextContent("9");
   });
 
   it("Пробел не перехватывается в поле и на чужой кнопке, модификаторы и repeat игнорируются", async () => {
@@ -546,10 +613,14 @@ describe("Компонент «Снежный шар»", () => {
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("snow-globe-gift")).toHaveTextContent("🎲");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("snow-globe-history-entry")).toHaveLength(0);
     await advance(REVEAL_DIALOG_DELAY_MS);
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("7")).toBeInTheDocument();
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByTestId("snow-globe-history-entry")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Отлично!" }));
+    expect(screen.getAllByTestId("snow-globe-history-entry")).toHaveLength(1);
   });
 
   it("ошибка без выдачи оставляет номер и даёт повторить второй этап вручную", async () => {

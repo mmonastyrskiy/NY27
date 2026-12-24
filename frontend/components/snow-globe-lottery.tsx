@@ -204,6 +204,7 @@ export function SnowGlobeLottery() {
   const [visibleNumber, setVisibleNumber] = useState<number | null>(null);
   const [shownPrize, setShownPrize] = useState<SnowGlobePrizeSnapshot | null>(null);
   const [dialogResult, setDialogResult] = useState<DialogResult | null>(null);
+  const [hiddenHistoryTurnId, setHiddenHistoryTurnId] = useState<string | null>(null);
   const [confetti, setConfetti] = useState<ConfettiScene | null>(null);
 
   const mountedRef = useRef(true);
@@ -243,6 +244,7 @@ export function SnowGlobeLottery() {
       setShownPrize(data.history[0]?.prize ?? null);
     }
     setDialogResult(null);
+    setHiddenHistoryTurnId(null);
     setPhase("idle");
     setDrawError(null);
     inFlightRef.current = false;
@@ -385,6 +387,8 @@ export function SnowGlobeLottery() {
 
   const handleCloseDialog = useCallback(() => {
     restoreFocusRef.current = true;
+    // Новый приз появляется в истории только после закрытия модального окна.
+    setHiddenHistoryTurnId(null);
     setDialogResult(null);
     setPhase("idle");
     inFlightRef.current = false;
@@ -430,6 +434,7 @@ export function SnowGlobeLottery() {
           : undefined;
         if (action === "prize" && completedEntry) {
           setDrawError(null);
+          setHiddenHistoryTurnId(completedEntry.turn_id);
           presentPrize(completedEntry.prize, completedEntry.number, 0);
           return;
         }
@@ -543,6 +548,7 @@ export function SnowGlobeLottery() {
         if (!mountedRef.current) {
           return;
         }
+        setHiddenHistoryTurnId(result.turn_id);
 
         let refreshed: SnowGlobeState | null = null;
         try {
@@ -721,6 +727,9 @@ export function SnowGlobeLottery() {
         : "Встряхнуть шар — узнать номер";
   const isShaking = phase === "shaking";
   const reducedMotionNow = prefersReducedMotion();
+  const visibleHistory = globeState
+    ? globeState.history.filter((entry) => entry.turn_id !== hiddenHistoryTurnId)
+    : [];
 
   let hintText = "Нажмите Пробел, тапните по шару или нажмите кнопку — получите номер.";
   if (status !== "open" || numbersExhausted) {
@@ -949,11 +958,11 @@ export function SnowGlobeLottery() {
               <h2 id="sg-lottery-history-title" className="sg-lottery__section-title">
                 История
               </h2>
-              {globeState.history.length === 0 ? (
+              {visibleHistory.length === 0 ? (
                 <p className="sg-lottery__history-empty">Выигрышей пока нет.</p>
               ) : (
                 <ol className="sg-lottery__history-list">
-                  {globeState.history.map((entry: SnowGlobeHistoryEntry) => (
+                  {visibleHistory.map((entry: SnowGlobeHistoryEntry) => (
                     <li
                       key={entry.turn_id}
                       className="sg-lottery__history-entry"
