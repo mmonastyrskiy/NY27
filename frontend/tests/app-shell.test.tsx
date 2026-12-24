@@ -25,24 +25,43 @@ describe("Боковое меню и оболочка приложения", () 
     navigation.pathname = "/contests";
   });
 
-  it("показывает три пункта меню с корректными маршрутами, включая лотерею", () => {
+  it("показывает четыре пункта меню с корректными маршрутами", () => {
     renderShell();
 
     const nav = screen.getByRole("navigation", { name: "Разделы сайта" });
     const links = within(nav).getAllByRole("link");
 
-    expect(links).toHaveLength(3);
+    expect(links).toHaveLength(4);
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       "Медиатека",
       "Конкурсы",
+      "Караоке",
       "Снежный шар",
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/media",
       "/contests",
+      "/karaoke",
       "/snow-globe",
     ]);
     expect(screen.getByTestId("page-content")).toBeInTheDocument();
+  });
+
+  it("делает пункт «Караоке» активным и закрывает мобильный drawer", async () => {
+    const user = userEvent.setup();
+    navigation.pathname = "/karaoke";
+    renderShell();
+
+    expect(screen.getByRole("link", { name: "Караоке" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Конкурсы" })).not.toHaveAttribute("aria-current");
+
+    await user.click(screen.getByRole("button", { name: "Открыть меню" }));
+    expect(document.getElementById("app-sidebar")).toHaveAttribute("data-mobile-open", "true");
+    await user.click(screen.getByRole("link", { name: "Караоке" }));
+    expect(document.getElementById("app-sidebar")).toHaveAttribute("data-mobile-open", "false");
   });
 
   it("делает пункт «Снежный шар» активным и закрывает мобильный drawer", async () => {

@@ -1,19 +1,20 @@
-export type NavIcon = "media" | "contests" | "snow-globe";
+export type NavIcon = "media" | "contests" | "karaoke" | "snow-globe";
 
 export interface NavItem {
-  href: "/media" | "/contests" | "/snow-globe";
+  href: "/media" | "/contests" | "/karaoke" | "/snow-globe";
   label: string;
   icon: NavIcon;
 }
 
 /**
  * Единственный источник правды для бокового меню.
- * В меню три самостоятельных раздела: «Медиатека», «Конкурсы» и лотерея
- * «Снежный шар».
+ * В меню четыре самостоятельных раздела: «Медиатека», «Конкурсы», «Караоке»
+ * и лотерея «Снежный шар».
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/media", label: "Медиатека", icon: "media" },
   { href: "/contests", label: "Конкурсы", icon: "contests" },
+  { href: "/karaoke", label: "Караоке", icon: "karaoke" },
   { href: "/snow-globe", label: "Снежный шар", icon: "snow-globe" },
 ];
 
