@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SnowGlobeLottery, REVEAL_DIALOG_DELAY_MS, SHAKE_TOTAL_MS } from "@/components/snow-globe-lottery";
+import {
+  CONFETTI_DURATION_MS,
+  REVEAL_DIALOG_DELAY_MS,
+  SHAKE_TOTAL_MS,
+  SnowGlobeLottery,
+} from "@/components/snow-globe-lottery";
 import {
   ApiError,
   type SnowGlobeHistoryEntry,
@@ -10,6 +15,7 @@ import {
   type SnowGlobeState,
   type SnowGlobeTurnResult,
 } from "@/lib/api";
+import { SHAKE_DURATION_MS } from "@/lib/snow-globe-sound";
 
 const apiMocks = vi.hoisted(() => ({
   fetchSnowGlobeState: vi.fn(),
@@ -31,7 +37,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 vi.mock("@/lib/snow-globe-sound", () => ({
   ...soundMocks,
-  SHAKE_DURATION_MS: 720,
+  SHAKE_DURATION_MS: 2800,
   SHAKE_KEYFRAMES: [0.12, 0.27, 0.42, 0.58, 0.74],
 }));
 
@@ -212,6 +218,11 @@ describe("Компонент «Снежный шар»", () => {
     ).toBeEnabled();
     expect(screen.getByText("Тапните по шару", { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("button", { name: "Встряхнуть снежный шар и получить номер" })
+        .style.getPropertyValue("--sg-shake-duration"),
+    ).toBe(`${SHAKE_DURATION_MS}ms`);
     expect(apiMocks.startSnowGlobeTurn).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
   });
@@ -395,6 +406,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(within(dialog).getByText(GAME.title)).toBeInTheDocument();
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledTimes(1);
     expect(screen.queryAllByTestId("snow-globe-history-entry")).toHaveLength(0);
+    expect(screen.getByTestId("snow-globe-confetti")).toBeInTheDocument();
 
     // Пока окно открыто, Пробел не запускает следующий ход.
     const eventFromDialog = new KeyboardEvent("keydown", {
@@ -416,6 +428,19 @@ describe("Компонент «Снежный шар»", () => {
     expect(again).toBeEnabled();
     expect(document.activeElement).toBe(again);
     expect(window.localStorage.length).toBe(0);
+    await advance(CONFETTI_DURATION_MS - REVEAL_DIALOG_DELAY_MS - 1);
+    expect(screen.getByTestId("snow-globe-confetti")).toBeInTheDocument();
+    await advance(1);
+    expect(screen.queryByTestId("snow-globe-confetti")).not.toBeInTheDocument();
+  });
+
+  it("закрепляет замедленные длительности обоих этапов", () => {
+    expect(SHAKE_DURATION_MS).toBe(2800);
+    expect(SHAKE_TOTAL_MS).toBe(3200);
+    expect(REVEAL_DIALOG_DELAY_MS).toBe(1200);
+    expect(CONFETTI_DURATION_MS).toBe(2200);
+    expect(SHAKE_TOTAL_MS).toBeGreaterThan(SHAKE_DURATION_MS);
+    expect(CONFETTI_DURATION_MS).toBeGreaterThan(REVEAL_DIALOG_DELAY_MS);
   });
 
   it("фокус на основной кнопке не приводит к двойному запросу по Пробелу", async () => {

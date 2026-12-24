@@ -24,6 +24,7 @@ import {
   type SnowGlobeTurnResult,
 } from "@/lib/api";
 import {
+  SHAKE_DURATION_MS,
   disposeSnowGlobeSound,
   playReveal,
   playShake,
@@ -31,15 +32,18 @@ import {
 } from "@/lib/snow-globe-sound";
 
 /** Минимальная длительность встряхивания от начала действия до показа результата. */
-export const SHAKE_TOTAL_MS = 1400;
+export const SHAKE_TOTAL_MS = 3200;
 /** Задержка от показа подарка в шаре до открытия модального окна. */
-export const REVEAL_DIALOG_DELAY_MS = 650;
-const CONFETTI_DURATION_MS = 1400;
+export const REVEAL_DIALOG_DELAY_MS = 1200;
+export const CONFETTI_DURATION_MS = 2200;
 const CONFETTI_COUNT = 26;
 const SWIPE_THRESHOLD_PX = 24;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const CONFETTI_COLORS = ["#f3cd85", "#7be3d4", "#f6a5b8", "#8bb7ff", "#ffffff"];
 const SPACE_KEYS = new Set([" ", "Spacebar"]);
+const GLOBE_STYLE = {
+  "--sg-shake-duration": `${SHAKE_DURATION_MS}ms`,
+} as CSSProperties;
 
 type Phase = "idle" | "shaking" | "revealing" | "dialog";
 type Action = "number" | "prize";
@@ -95,7 +99,7 @@ function createConfettiPieces(): ConfettiPiece[] {
     id: index,
     left: Math.round(Math.random() * 96),
     delay: Number((Math.random() * 0.18).toFixed(2)),
-    duration: Number((0.9 + Math.random() * 0.45).toFixed(2)),
+    duration: Number((1.5 + Math.random() * 0.55).toFixed(2)),
     color: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
     rotation: Math.round(Math.random() * 360),
   }));
@@ -805,6 +809,7 @@ export function SnowGlobeLottery() {
                   className={`sg-lottery__globe${
                     isShaking && !reducedMotionNow ? " shaking" : ""
                   }`}
+                  style={GLOBE_STYLE}
                   onClick={handleAction}
                   onPointerDown={handlePointerDown}
                   onPointerUp={handlePointerUp}

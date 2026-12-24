@@ -4414,7 +4414,7 @@ html[data-sidebar="collapsed"] .sidebar__list {
 }
 
 .sg-lottery__globe.shaking {
-  animation: sg-shake 0.72s ease-in-out;
+  animation: sg-shake var(--sg-shake-duration, 2800ms) ease-in-out;
 }
 
 .sg-lottery__snow {
@@ -4448,7 +4448,7 @@ html[data-sidebar="collapsed"] .sidebar__list {
   line-height: 1;
   filter: drop-shadow(0 16px 26px rgba(1, 6, 18, 0.5));
   pointer-events: none;
-  animation: sg-reveal-pop 0.5s ease-out;
+  animation: sg-reveal-pop 0.7s ease-out;
 }
 
 .sg-lottery__number {
@@ -4467,7 +4467,7 @@ html[data-sidebar="collapsed"] .sidebar__list {
     0 0 26px rgba(243, 205, 133, 0.65),
     0 16px 28px rgba(1, 6, 18, 0.55);
   pointer-events: none;
-  animation: sg-reveal-pop 0.5s ease-out;
+  animation: sg-reveal-pop 0.7s ease-out;
 }
 
 .sg-lottery__shake-button {
@@ -4881,6 +4881,7 @@ html[data-sidebar="collapsed"] .sidebar__list {
   .sg-lottery__globe,
   .sg-lottery__globe.shaking,
   .sg-lottery__gift,
+  .sg-lottery__number,
   .sg-lottery__confetti,
   .sg-lottery__confetti-piece {
     animation: none !important;
