@@ -41,6 +41,19 @@ describe("Увеличение фото в медиатеке", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("закрывается по Пробелу", async () => {
+    const user = userEvent.setup();
+    render(<MediaGallery items={[PHOTO]} />);
+    const trigger = screen.getByRole("button", { name: "Открыть фото «snow.jpg»" });
+    await user.click(trigger);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard(" ");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("открывает фото по клику на само изображение", async () => {
     const user = userEvent.setup();
     render(<MediaGallery items={[PHOTO]} />);

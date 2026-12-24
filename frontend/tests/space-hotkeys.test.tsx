@@ -183,7 +183,7 @@ describe("Пробел в «Ти – козел»", () => {
     window.localStorage.clear();
   });
 
-  it("в слайд-шоу открывает существующий лайтбокс текущей картинки", () => {
+  it("в слайд-шоу открывает картинку Пробелом и закрывает её повторным Пробелом", () => {
     render(<TiCozelContest questions={makeContestQuestions(3)} slideshow />);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -206,15 +206,38 @@ describe("Пробел в «Ти – козел»", () => {
     ).toBeInTheDocument();
     expect(document.body.style.overflow).toBe("hidden");
     expect(window.localStorage.getItem("ny27:ti-cozel:progress")).toBeNull();
+    expect(document.activeElement).toBe(dialog);
+
+    const closeEvent = pressSpace(document.activeElement as Element);
+    expect(closeEvent.defaultPrevented).toBe(true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("");
 
     pressSpace();
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     pressSpace();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("повторный Пробел закрывает лайтбокс, открытый с кнопки-картинки, и возвращает фокус", async () => {
+    const user = userEvent.setup();
+    render(<TiCozelContest questions={makeContestQuestions(3)} slideshow />);
+    const trigger = screen.getByRole("button", {
+      name: "Увеличить картинку задания №1",
+    });
+    trigger.focus();
+
+    await user.keyboard(" ");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard(" ");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("не мешает вводу в поле ответа", () => {

@@ -17,8 +17,8 @@ const FOCUSABLE_SELECTOR =
 
 /**
  * Модальное окно для увеличенного изображения. Рендерится через portal поверх
- * страницы, закрывается крестиком, кликом по фону и Escape, удерживает фокус
- * внутри диалога и возвращает его на картинку-триггер после закрытия.
+ * страницы, закрывается крестиком, кликом по фону, Escape и Пробелом, удерживает
+ * фокус внутри диалога и возвращает его на картинку-триггер после закрытия.
  */
 export function ImageLightbox({ src, alt, title, onClose }: ImageLightboxProps) {
   const titleId = useId();
@@ -41,6 +41,25 @@ export function ImageLightbox({ src, alt, title, onClose }: ImageLightboxProps) 
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+
+      // Пробел — переключатель «развернуть / свернуть»: если лайтбокс уже
+      // открыт, он закрывается тем же Пробелом (фокус в диалоге — на самом
+      // контейнере, поэтому нативная активация кнопки тут не участвует).
+      const isSpace = event.code === "Space" || event.key === " " || event.key === "Spacebar";
+      if (isSpace) {
+        if (
+          event.repeat ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey
+        ) {
+          return;
+        }
         event.preventDefault();
         close();
         return;
@@ -131,7 +150,7 @@ export function ImageLightbox({ src, alt, title, onClose }: ImageLightboxProps) 
         </div>
 
         <p id={hintId} className="image-lightbox__hint">
-          Нажмите Esc или кликните по фону, чтобы закрыть
+          Нажмите Esc, Пробел или кликните по фону, чтобы закрыть
         </p>
       </div>
     </div>,
