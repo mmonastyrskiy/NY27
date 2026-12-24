@@ -82,11 +82,13 @@ export interface AnswerResult {
   question_id: string;
   correct: boolean;
   answer?: string;
+  artist?: string;
 }
 
 export interface RevealAnswerResult {
   question_id: string;
   answer: string;
+  artist?: string;
 }
 
 const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(

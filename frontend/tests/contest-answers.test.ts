@@ -27,16 +27,20 @@ async function collectFiles(directory: string): Promise<string[]> {
   return files;
 }
 
-describe("Правильные ответы не попадают во фронтенд", () => {
-  async function loadAnswers(): Promise<string[]> {
+describe("Правильные ответы и исполнители не попадают во фронтенд", () => {
+  async function loadSecrets(): Promise<string[]> {
     const answers: string[] = [];
     for (const manifestPath of manifestPaths) {
       const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-        questions: Array<{ answer: string; accepted?: string[] }>;
+        questions: Array<{ answer: string; accepted?: string[]; artist?: string }>;
       };
       answers.push(
         ...manifest.questions
-          .flatMap((question) => [question.answer, ...(question.accepted ?? [])])
+          .flatMap((question) => [
+            question.answer,
+            ...(question.accepted ?? []),
+            question.artist ?? "",
+          ])
           .filter((answer) => answer.trim().length > 0)
           .map((answer) => answer.toLowerCase()),
       );
@@ -57,8 +61,8 @@ describe("Правильные ответы не попадают во фрон�
     }
   }
 
-  it("исходники app, components, lib и public не содержат ответов из трёх манифестов", async () => {
-    const answers = await loadAnswers();
+  it("исходники app, components, lib и public не содержат ответов и исполнителей", async () => {
+    const answers = await loadSecrets();
 
     const directories = ["app", "components", "lib", "public"].map((name) =>
       path.join(frontendRoot, name),
@@ -69,8 +73,8 @@ describe("Правильные ответы не попадают во фрон�
     await expectNoAnswers(files, answers);
   });
 
-  it("собранный JS-бандл Next.js не содержит ответов из трёх манифестов", async () => {
-    const answers = await loadAnswers();
+  it("собранный JS-бандл Next.js не содержит ответов и исполнителей", async () => {
+    const answers = await loadSecrets();
     const staticDirectory = path.join(frontendRoot, ".next", "static");
     let files: string[];
     try {

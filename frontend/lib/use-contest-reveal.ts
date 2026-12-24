@@ -17,6 +17,7 @@ export function contestRevealStatusId(questionId: string): string {
 
 export interface ContestRevealState {
   revealed: Record<string, string>;
+  revealedArtists: Record<string, string>;
   revealPending: Record<string, boolean>;
   revealError: Record<string, string | undefined>;
   confirmQuestionId: string | null;
@@ -53,6 +54,7 @@ export function useContestRevealState({
   skipConfirm,
 }: UseContestRevealStateOptions): ContestRevealState {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [revealedArtists, setRevealedArtists] = useState<Record<string, string>>({});
   const [revealPending, setRevealPending] = useState<Record<string, boolean>>({});
   const [revealError, setRevealError] = useState<Record<string, string | undefined>>({});
   const [confirmQuestionId, setConfirmQuestionId] = useState<string | null>(null);
@@ -94,6 +96,12 @@ export function useContestRevealState({
 
         revealedRef.current = { ...revealedRef.current, [questionId]: result.answer };
         setRevealed((current) => ({ ...current, [questionId]: result.answer }));
+        const artist = result.artist?.trim();
+        setRevealedArtists((current) =>
+          artist
+            ? { ...current, [questionId]: artist }
+            : omitKey(current, questionId),
+        );
         setRevealError((current) => omitKey(current, questionId));
         if (confirmRef.current === questionId) {
           confirmRef.current = null;
@@ -179,6 +187,7 @@ export function useContestRevealState({
     confirmRef.current = null;
     revealedRef.current = {};
     setRevealed({});
+    setRevealedArtists({});
     setRevealPending({});
     setRevealError({});
     setConfirmQuestionId(null);
@@ -210,6 +219,7 @@ export function useContestRevealState({
 
   return {
     revealed,
+    revealedArtists,
     revealPending,
     revealError,
     confirmQuestionId,
@@ -231,6 +241,7 @@ export interface UseContestRevealOptions {
 
 export interface ContestRevealResultState extends ContestState {
   revealed: Record<string, string>;
+  revealedArtists: Record<string, string>;
   revealPending: Record<string, boolean>;
   revealError: Record<string, string | undefined>;
   confirmQuestionId: string | null;

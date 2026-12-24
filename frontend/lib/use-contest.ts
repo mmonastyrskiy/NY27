@@ -6,6 +6,7 @@ import { submitContestAnswer } from "@/lib/api";
 import {
   clearContestProgress,
   readContestProgress,
+  readContestProgressArtists,
   writeContestProgress,
 } from "@/lib/contest-progress";
 
@@ -20,6 +21,7 @@ interface ContestQuestionRef {
 
 export interface ContestState {
   solved: Record<string, string>;
+  solvedArtists: Record<string, string>;
   values: Record<string, string>;
   pending: Record<string, boolean>;
   feedback: Record<string, ContestFeedback | undefined>;
@@ -31,6 +33,8 @@ export interface ContestState {
   handleSubmit: (event: FormEvent<HTMLFormElement>, questionId: string) => Promise<void>;
   handleReset: () => void;
   clearFeedback: (questionId: string) => void;
+  /** Запомнить исполнителя для уже решённого задания (например, из старого прогресса). */
+  rememberSolvedArtist: (questionId: string, artist: string) => void;
 }
 
 export interface UseContestStateOptions {
@@ -51,6 +55,7 @@ export function useContestState(
   options?: UseContestStateOptions,
 ): ContestState {
   const [solved, setSolved] = useState<Record<string, string>>({});
+  const [solvedArtists, setSolvedArtists] = useState<Record<string, string>>({});
   const [hydrated, setHydrated] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -65,6 +70,7 @@ export function useContestState(
   // Прогресс читаем только после монтирования — без расхождения гидрации.
   useEffect(() => {
     setSolved(readContestProgress(knownQuestionIds, slug));
+    setSolvedArtists(readContestProgressArtists(knownQuestionIds, slug));
     setHydrated(true);
   }, [knownQuestionIds, slug]);
 
@@ -72,8 +78,8 @@ export function useContestState(
     if (!hydrated) {
       return;
     }
-    writeContestProgress(solved, slug);
-  }, [solved, hydrated, slug]);
+    writeContestProgress(solved, slug, solvedArtists);
+  }, [solved, solvedArtists, hydrated, slug]);
 
   const total = questions.length;
   const solvedCount = questions.reduce(
@@ -92,6 +98,14 @@ export function useContestState(
       delete next[questionId];
       return next;
     });
+  }, []);
+
+  const rememberSolvedArtist = useCallback((questionId: string, artist: string): void => {
+    const normalized = artist.trim();
+    if (!normalized) {
+      return;
+    }
+    setSolvedArtists((current) => ({ ...current, [questionId]: normalized }));
   }, []);
 
   const handleChange = (questionId: string, value: string) => {
@@ -130,6 +144,10 @@ export function useContestState(
         const canonical = result.answer?.trim() ? result.answer : raw.trim();
         setSolved((current) => ({ ...current, [questionId]: canonical }));
         setValues((current) => ({ ...current, [questionId]: canonical }));
+        const artist = result.artist?.trim();
+        if (artist) {
+          setSolvedArtists((current) => ({ ...current, [questionId]: artist }));
+        }
       } else {
         setFeedback((current) => ({
           ...current,
@@ -168,6 +186,7 @@ export function useContestState(
     clearContestProgress(slug);
     checkGenerationRef.current += 1;
     setSolved({});
+    setSolvedArtists({});
     setValues({});
     setPending({});
     setFeedback({});
@@ -176,6 +195,7 @@ export function useContestState(
 
   return {
     solved,
+    solvedArtists,
     values,
     pending,
     feedback,
@@ -187,5 +207,6 @@ export function useContestState(
     handleSubmit,
     handleReset,
     clearFeedback,
+    rememberSolvedArtist,
   };
 }

@@ -128,6 +128,39 @@ describe("API конкурсов", () => {
     });
   });
 
+  it("возвращает artist в успешном ответе и раскрытии музыкального конкурса", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          question_id: "q01",
+          correct: true,
+          answer: "Last Christmas",
+          artist: "Wham!",
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          question_id: "q01",
+          answer: "Last Christmas",
+          artist: "Wham!",
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(submitContestAnswer("music", "q01", "Last Christmas")).resolves.toEqual({
+      question_id: "q01",
+      correct: true,
+      answer: "Last Christmas",
+      artist: "Wham!",
+    });
+    await expect(revealContestAnswer("music", "q01")).resolves.toEqual({
+      question_id: "q01",
+      answer: "Last Christmas",
+      artist: "Wham!",
+    });
+  });
+
   it("распознаёт music-вопрос и не путает его с другими форматами", () => {
     const musicQuestion = makeMusicQuestions(1)[0];
     const imageQuestion = makeContestQuestions(1)[0];

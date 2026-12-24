@@ -330,6 +330,33 @@ describe("Раскрытие правильного ответа во всех �
   );
 
   it.each(FORMATS)(
+    "$slug: после раскрытия показывает исполнителя только у music",
+    async ({ format }) => {
+      const user = userEvent.setup();
+      vi.mocked(revealContestAnswer).mockResolvedValueOnce({
+        question_id: "q01",
+        answer: canonicalFor("q01"),
+        ...(format === "music" ? { artist: "Wham!" } : {}),
+      });
+      renderContest(format, { skipRevealConfirm: true });
+
+      await user.click(revealTrigger(1));
+
+      const card = taskCard(format, 1);
+      await waitFor(() => {
+        expect(within(card).getByRole("status")).toHaveTextContent(canonicalFor("q01"));
+      });
+      const status = within(card).getByRole("status");
+      if (format === "music") {
+        expect(status).toHaveTextContent("Исполнитель: Wham!");
+      } else {
+        expect(status).not.toHaveTextContent("Исполнитель");
+      }
+      expect(window.localStorage.getItem(PROGRESS_KEY[format])).toBeNull();
+    },
+  );
+
+  it.each(FORMATS)(
     "$slug: ошибка остаётся в диалоге, задание можно раскрыть повторно",
     async ({ format }) => {
       const user = userEvent.setup();

@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, submitContestAnswer: vi.fn() };
+  return { ...actual, submitContestAnswer: vi.fn(), revealContestAnswer: vi.fn() };
 });
 
 import { MusicContest } from "@/components/music-contest";
 import {
   mediaUrl,
+  revealContestAnswer,
   submitContestAnswer,
   type AnswerResult,
   type ContestQuestion,
@@ -39,6 +40,11 @@ function inputFor(position = 1): HTMLElement {
 describe("Клиентская часть музыкального конкурса", () => {
   beforeEach(() => {
     vi.mocked(submitContestAnswer).mockReset();
+    vi.mocked(revealContestAnswer).mockReset();
+    vi.mocked(revealContestAnswer).mockImplementation(async (_slug, questionId) => ({
+      question_id: questionId,
+      answer: "сохранённое название",
+    }));
     window.localStorage.clear();
   });
 
@@ -113,6 +119,7 @@ describe("Клиентская часть музыкального конкур�
     await user.click(button);
 
     expect(await screen.findByText("Пока неверно. Попробуйте ещё раз")).toBeInTheDocument();
+    expect(within(card).queryByText(/Исполнитель:/)).not.toBeInTheDocument();
     expect(input).toBeEnabled();
     expect(input).toHaveValue("неверный вариант");
     expect(input).toHaveAttribute("aria-invalid", "true");
@@ -128,6 +135,7 @@ describe("Клиентская часть музыкального конкур�
 
     expect(await within(card).findByText("Отгадано")).toBeInTheDocument();
     expect(within(card).getByText("Тестовая песня")).toBeInTheDocument();
+    expect(within(card).queryByText(/Исполнитель:/)).not.toBeInTheDocument();
     expect(input).toBeDisabled();
     expect(input).toHaveValue("Тестовая песня");
     expect(within(card).getByRole("button", { name: "Проверить" })).toBeDisabled();
@@ -143,6 +151,38 @@ describe("Клиентская часть музыкального конкур�
       expect(stored).toEqual({
         version: 1,
         solved: { q01: "Тестовая песня" },
+      });
+    });
+  });
+
+  it("показывает исполнителя после верного ответа, не записывая его в поле", async () => {
+    const user = userEvent.setup();
+    vi.mocked(submitContestAnswer).mockResolvedValue({
+      question_id: "q01",
+      correct: true,
+      answer: "Last Christmas",
+      artist: "Wham!",
+    });
+
+    render(<MusicContest questions={questions} />);
+
+    const card = taskCard(1);
+    expect(within(card).queryByText(/Исполнитель:/)).not.toBeInTheDocument();
+
+    await user.type(inputFor(1), "last christmas");
+    await user.click(within(card).getByRole("button", { name: "Проверить" }));
+
+    expect(await within(card).findByText("Отгадано")).toBeInTheDocument();
+    expect(within(card).getByText("Last Christmas")).toBeInTheDocument();
+    expect(within(card).getByText("Исполнитель: Wham!")).toBeInTheDocument();
+    expect(inputFor(1)).toHaveValue("Last Christmas");
+    expect(inputFor(1)).toBeDisabled();
+    expect(revealContestAnswer).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(PROGRESS_KEY) ?? "null")).toEqual({
+        version: 1,
+        solved: { q01: "Last Christmas" },
+        artists: { q01: "Wham!" },
       });
     });
   });
@@ -217,6 +257,7 @@ describe("Клиентская часть музыкального конкур�
       JSON.stringify({
         version: 1,
         solved: { q01: "сохранённое название", q99: "чужой ответ" },
+        artists: { q01: "Сохранённый исполнитель", q99: "Чужой исполнитель" },
       }),
     );
     window.localStorage.setItem(FIRST_CONTEST_KEY, "прогресс первого конкурса");
@@ -228,6 +269,8 @@ describe("Клиентская часть музыкального конкур�
     const card = taskCard();
     expect(within(card).getByText("Отгадано")).toBeInTheDocument();
     expect(within(card).getByText("сохранённое название")).toBeInTheDocument();
+    expect(within(card).getByText("Исполнитель: Сохранённый исполнитель")).toBeInTheDocument();
+    expect(revealContestAnswer).not.toHaveBeenCalled();
     expect(inputFor()).toBeDisabled();
     expect(inputFor(2)).toBeEnabled();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
@@ -238,8 +281,91 @@ describe("Клиентская часть музыкального конкур�
 
     await waitFor(() => {
       const stored = JSON.parse(window.localStorage.getItem(PROGRESS_KEY) ?? "null");
-      expect(stored).toEqual({ version: 1, solved: { q01: "сохранённое название" } });
+      expect(stored).toEqual({
+        version: 1,
+        solved: { q01: "сохранённое название" },
+        artists: { q01: "Сохранённый исполнитель" },
+      });
     });
+  });
+
+  it("дозапрашивает исполнителей для старого прогресса без artists", async () => {
+    window.localStorage.setItem(
+      PROGRESS_KEY,
+      JSON.stringify({
+        version: 1,
+        solved: { q01: "сохранённое название", q02: "второе название" },
+      }),
+    );
+    vi.mocked(revealContestAnswer).mockImplementation(async (_slug, questionId) => ({
+      question_id: questionId,
+      answer: questionId === "q01" ? "сохранённое название" : "второе название",
+      artist: questionId === "q01" ? "Восстановленный исполнитель" : "Второй исполнитель",
+    }));
+
+    render(<MusicContest questions={questions} />);
+
+    const card = taskCard(1);
+    expect(
+      await within(card).findByText("Исполнитель: Восстановленный исполнитель"),
+    ).toBeInTheDocument();
+    expect(within(card).getByText("Отгадано")).toBeInTheDocument();
+    expect(within(card).getByText("сохранённое название")).toBeInTheDocument();
+    expect(
+      within(card).queryByText("Ответ раскрыт — прогресс не засчитан"),
+    ).not.toBeInTheDocument();
+    expect(
+      await within(taskCard(2)).findByText("Исполнитель: Второй исполнитель"),
+    ).toBeInTheDocument();
+    expect(within(taskCard(2)).getByText("Отгадано")).toBeInTheDocument();
+    expect(within(taskCard(2)).queryByText(/раскрыт/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Отгадано 2 из 16")).toBeInTheDocument();
+    expect(revealContestAnswer).toHaveBeenCalledTimes(2);
+    expect(revealContestAnswer).toHaveBeenCalledWith("music", "q01");
+    expect(revealContestAnswer).toHaveBeenCalledWith("music", "q02");
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(PROGRESS_KEY) ?? "null")).toEqual({
+        version: 1,
+        solved: { q01: "сохранённое название", q02: "второе название" },
+        artists: {
+          q01: "Восстановленный исполнитель",
+          q02: "Второй исполнитель",
+        },
+      });
+    });
+  });
+
+  it("хранит исполнителей по question.id при одинаковых названиях", async () => {
+    window.localStorage.setItem(
+      PROGRESS_KEY,
+      JSON.stringify({
+        version: 1,
+        solved: {
+          q02: "Новогодняя",
+          q05: "Новогодняя",
+          q07: "Новогодняя",
+        },
+        artists: {
+          q02: "Дилижанс",
+          q05: "Верка Сердючка",
+          q07: "Детский хор «Великан»",
+        },
+      }),
+    );
+
+    render(<MusicContest questions={questions} />);
+
+    expect(
+      await within(taskCard(2)).findByText("Исполнитель: Дилижанс"),
+    ).toBeInTheDocument();
+    expect(
+      within(taskCard(5)).getByText("Исполнитель: Верка Сердючка"),
+    ).toBeInTheDocument();
+    expect(
+      within(taskCard(7)).getByText("Исполнитель: Детский хор «Великан»"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Отгадано 3 из 16")).toBeInTheDocument();
+    expect(revealContestAnswer).not.toHaveBeenCalled();
   });
 
   it("игнорирует повреждённый прогресс без падения", async () => {
@@ -286,7 +412,13 @@ describe("Клиентская часть музыкального конкур�
     const solved = Object.fromEntries(
       questions.map((question, index) => [question.id, `название ${index + 1}`]),
     );
-    window.localStorage.setItem(PROGRESS_KEY, JSON.stringify({ version: 1, solved }));
+    const artists = Object.fromEntries(
+      questions.map((question, index) => [question.id, `исполнитель ${index + 1}`]),
+    );
+    window.localStorage.setItem(
+      PROGRESS_KEY,
+      JSON.stringify({ version: 1, solved, artists }),
+    );
     window.localStorage.setItem(FIRST_CONTEST_KEY, "прогресс первого конкурса");
     const confirmSpy = vi
       .spyOn(window, "confirm")
@@ -301,6 +433,8 @@ describe("Клиентская часть музыкального конкур�
       screen.getByText("Вы угадали все 16 песен. Конкурс пройден!"),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Отгадано")).toHaveLength(16);
+    expect(screen.getAllByText(/^Исполнитель:/)).toHaveLength(16);
+    expect(within(taskCard(1)).getByText("Исполнитель: исполнитель 1")).toBeInTheDocument();
     expect(window.localStorage.getItem(MUSIC_CONTEST_PROGRESS_KEY)).not.toBeNull();
 
     const resetButton = screen.getByRole("button", { name: "Сбросить прогресс" });
@@ -316,6 +450,7 @@ describe("Клиентская часть музыкального конкур�
     expect(await screen.findByText("Отгадано 0 из 16")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Поздравляем!" })).not.toBeInTheDocument();
     expect(screen.queryByText("Отгадано")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Исполнитель:/)).not.toBeInTheDocument();
     expect(inputFor()).toBeEnabled();
     expect(inputFor()).toHaveValue("");
     await waitFor(() => {
