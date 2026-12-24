@@ -16,6 +16,8 @@ export interface MusicCardProps {
   showMeta?: boolean;
   className?: string;
   fragmentDurations?: readonly number[];
+  /** Пробел управляет основной кнопкой Play/Pause этого плеера (только слайд-шоу конкурса). */
+  spaceShortcut?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export function MusicCard({
   showMeta = true,
   className,
   fragmentDurations,
+  spaceShortcut = false,
 }: MusicCardProps) {
   const headingId = useId();
   const resolvedTitle = title ?? item.original_name;
@@ -73,6 +76,7 @@ export function MusicCard({
           title={resolvedTitle}
           className="music-card__player"
           fragmentDurations={fragmentDurations}
+          spaceShortcut={spaceShortcut}
         />
       </div>
     </article>

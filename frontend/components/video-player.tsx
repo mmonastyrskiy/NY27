@@ -18,6 +18,7 @@ import {
   VolumeOnIcon,
 } from "@/components/icons";
 import { formatDuration } from "@/lib/format";
+import { useSpaceHotkey } from "@/lib/use-space-hotkey";
 
 interface VideoPlayerProps {
   src: string;
@@ -27,6 +28,18 @@ interface VideoPlayerProps {
   onAspectRatioChange?: (ratio: number) => void;
   /** Автоматически запускать видео после загрузки. По умолчанию — да, как в модальном окне. */
   autoPlay?: boolean;
+  /**
+   * Включить глобальную горячую клавишу Пробел (Play/Pause). Используется в
+   * караоке; модальный плеер /media оставляет значение по умолчанию — false.
+   */
+  spaceShortcut?: boolean;
+  /**
+   * Дополнительная проверка цели Пробела: позволяет обработать нажатие на
+   * выбранной кнопке караоке-списка, хотя обычно кнопки получают Пробел сами.
+   */
+  isSpaceShortcutTarget?: (target: Element) => boolean;
+  /** После появления плеера перевести фокус на основную кнопку Play/Pause. */
+  autoFocusPlayButton?: boolean;
 }
 
 /**
@@ -40,8 +53,12 @@ export function VideoPlayer({
   onToggleFullscreen,
   onAspectRatioChange,
   autoPlay = true,
+  spaceShortcut = false,
+  isSpaceShortcutTarget,
+  autoFocusPlayButton = false,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const mainButtonRef = useRef<HTMLButtonElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -101,6 +118,22 @@ export function VideoPlayer({
       setHasPlaybackError(true);
     }
   }, [isPlaying]);
+
+  useSpaceHotkey(
+    spaceShortcut,
+    togglePlayback,
+    isSpaceShortcutTarget ? { isTargetAllowed: isSpaceShortcutTarget } : undefined,
+  );
+
+  // После выбора нового ролика фокус попадает на основную кнопку Play/Pause,
+  // поэтому следующий Пробел нажимает её обычным образом. Эффект не зависит
+  // от isPlaying и не срабатывает при повторном выборе того же ролика.
+  useEffect(() => {
+    if (!autoFocusPlayButton) {
+      return;
+    }
+    mainButtonRef.current?.focus({ preventScroll: true });
+  }, [autoFocusPlayButton]);
 
   function handleLoadedMetadata() {
     const video = videoRef.current;
@@ -203,10 +236,12 @@ export function VideoPlayer({
 
         <div className="video-player__controls">
           <button
+            ref={mainButtonRef}
             type="button"
             className="video-player__control video-player__control--main"
             onClick={togglePlayback}
             aria-label={isPlaying ? "Пауза" : "Воспроизвести"}
+            aria-keyshortcuts={spaceShortcut ? "Space" : undefined}
           >
             {isPlaying ? (
               <PauseIcon width={19} height={19} />

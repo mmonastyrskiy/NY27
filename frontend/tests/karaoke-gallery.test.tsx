@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -199,5 +199,145 @@ describe("Караоке: выбор и встроенный плеер", () => 
       screen.getByRole("button", { name: "Выйти из полноэкранного режима" }),
     );
     expect(exitFullscreen).toHaveBeenCalledTimes(1);
+  });
+});
+
+function pressSpace(
+  target: Element | Document | Window = document.body,
+  init: KeyboardEventInit = {},
+) {
+  const event = createEvent.keyDown(target, { key: " ", code: "Space", ...init });
+  fireEvent(target, event);
+  return event;
+}
+
+describe("Караоке: горячая клавиша Пробел", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+  });
+
+  it("до выбора ролика Пробел ничего не запускает и не перехватывается", () => {
+    const { container } = renderGallery();
+
+    const event = pressSpace();
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(container.querySelector("video")).toBeNull();
+    expect(container.querySelector(".shortcut-hint")).toBeNull();
+  });
+
+  it("после выбора переводит фокус на Play/Pause, Пробел запускает и ставит паузу", async () => {
+    const user = userEvent.setup();
+    const { container } = renderGallery();
+
+    expect(document.activeElement).toBe(document.body);
+
+    await user.click(screen.getByRole("button", { name: "Выбрать видео «На заре»" }));
+
+    const playButton = screen.getByRole("button", { name: "Воспроизвести" });
+    expect(document.activeElement).toBe(playButton);
+    expect(playButton).toHaveAttribute("aria-keyshortcuts", "Space");
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(container.querySelector(".shortcut-hint")?.textContent).toContain("Пробел");
+
+    const video = getVideo(container);
+    await user.keyboard(" ");
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+
+    fireEvent.play(video);
+    expect(screen.getByRole("button", { name: "Пауза" })).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+
+    fireEvent.pause(video);
+    expect(screen.getByRole("button", { name: "Воспроизвести" })).toBeInTheDocument();
+  });
+
+  it("при переключении на другой ролик фокус снова на Play/Pause нового плеера", async () => {
+    const user = userEvent.setup();
+    const { container } = renderGallery();
+
+    await user.click(screen.getByRole("button", { name: "Выбрать видео «На заре»" }));
+    const firstVideo = getVideo(container);
+    await user.keyboard(" ");
+    fireEvent.play(firstVideo);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole("button", { name: "Выбрать видео «Зимняя сказка»" }),
+    );
+
+    const playButton = screen.getByRole("button", { name: "Воспроизвести" });
+    expect(document.activeElement).toBe(playButton);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(container.querySelectorAll("video")).toHaveLength(1);
+    expect(getVideo(container).getAttribute("src")).toContain(".webm");
+
+    await user.keyboard(" ");
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+
+    fireEvent.play(getVideo(container));
+    expect(
+      screen.getByRole("button", { name: "Пауза" }),
+    ).toBeInTheDocument();
+  });
+
+  it("повторный клик фокус не переносит; Пробел на выбранном пункте всё равно управляет видео", async () => {
+    const user = userEvent.setup();
+    const { container } = renderGallery();
+    const button = screen.getByRole("button", { name: "Выбрать видео «На заре»" });
+
+    await user.click(button);
+    const video = getVideo(container);
+    await user.click(button);
+
+    expect(document.activeElement).toBe(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+
+    const event = pressSpace(button);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(getVideo(container)).toBe(video);
+  });
+
+  it("Пробел на невыбранном пункте выбирает ролик, но не запускает его", async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    await user.click(screen.getByRole("button", { name: "Выбрать видео «На заре»" }));
+    const second = screen.getByRole("button", { name: "Выбрать видео «Зимняя сказка»" });
+    second.focus();
+    await user.keyboard(" ");
+
+    expect(second).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Выбрать видео «На заре»" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Воспроизвести" }),
+    );
+
+    await user.keyboard(" ");
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("Пробел на кнопках звука/полноэкранного режима остаётся их собственным действием", async () => {
+    const user = userEvent.setup();
+    const { container } = renderGallery();
+    await user.click(screen.getByRole("button", { name: "Выбрать видео «На заре»" }));
+
+    const mute = screen.getByRole("button", { name: "Выключить звук" });
+    mute.focus();
+    await user.keyboard(" ");
+
+    expect(getVideo(container).muted).toBe(true);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Включить звук" })).toBeInTheDocument();
   });
 });

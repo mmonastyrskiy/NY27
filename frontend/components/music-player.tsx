@@ -11,6 +11,7 @@ import {
 
 import { PauseIcon, PlayIcon } from "@/components/icons";
 import { formatDuration } from "@/lib/format";
+import { useSpaceHotkey } from "@/lib/use-space-hotkey";
 
 const PLAYBACK_ERROR_MESSAGE = "Не удалось воспроизвести файл";
 
@@ -24,6 +25,11 @@ export interface MusicPlayerProps {
    * пуст, кнопок фрагментов нет — поведение плеера остаётся прежним.
    */
   fragmentDurations?: readonly number[];
+  /**
+   * Включить глобальную горячую клавишу Пробел (то же, что основная кнопка
+   * Play/Pause). По умолчанию false — обычные вызовы плеера не меняются.
+   */
+  spaceShortcut?: boolean;
 }
 
 interface RegisteredPlayer {
@@ -56,6 +62,7 @@ export function MusicPlayer({
   className,
   onError,
   fragmentDurations,
+  spaceShortcut = false,
 }: MusicPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -216,6 +223,8 @@ export function MusicPlayer({
     [requestPlayback],
   );
 
+  useSpaceHotkey(spaceShortcut, togglePlayback);
+
   function handleLoadedMetadata() {
     const audio = audioRef.current;
     if (!audio) {
@@ -300,6 +309,7 @@ export function MusicPlayer({
           className="music-player__toggle"
           onClick={togglePlayback}
           aria-label={isPlaying ? `Пауза „${title}“` : `Воспроизвести „${title}“`}
+          aria-keyshortcuts={spaceShortcut ? "Space" : undefined}
         >
           {isPlaying ? (
             <PauseIcon width={18} height={18} />

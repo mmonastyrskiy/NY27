@@ -1899,6 +1899,40 @@ html[data-sidebar="collapsed"] .sidebar__list {
   text-align: center;
 }
 
+.shortcut-hint {
+  margin: 10px auto 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.shortcut-hint__key {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid rgba(243, 205, 133, 0.32);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  background: rgba(243, 205, 133, 0.08);
+  color: var(--gold);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  vertical-align: baseline;
+}
+
+.karaoke-stage__hotkey {
+  margin-top: 8px;
+  text-align: left;
+}
+
+.contest-hotkey-hint {
+  max-width: 760px;
+}
+
 .contest-reset {
   display: flex;
   justify-content: center;
