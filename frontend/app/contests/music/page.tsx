@@ -70,7 +70,8 @@ export default async function MusicContestPage() {
         <p className="contest-subtitle">{subtitle}</p>
         <p className="contest-rule">
           Послушайте трек и впишите название песни — ответ проверится сразу. Достаточно
-          названия, исполнителя указывать не обязательно.
+          названия, исполнителя указывать не обязательно. После ответа покажем название
+          и исполнителя.
         </p>
       </header>
 

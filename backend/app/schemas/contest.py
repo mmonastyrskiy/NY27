@@ -15,8 +15,9 @@ class ContestManifestQuestion(BaseModel):
 
     У image-задания обязателен `file` (картинка), у music-задания — `file`
     (аудиофайл), у emoji-задания — строка `emoji` вместо файла. Пустая строка
-    в `answer`/`emoji` — заготовка: конкурс остаётся в статусе `soon`, пока
-    организатор не заполнит её.
+    в `answer`/`artist`/`emoji` — заготовка: конкурс остаётся в статусе
+    `soon`, пока организатор не заполнит её. `artist` допустим только у
+    music-заданий.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -26,6 +27,8 @@ class ContestManifestQuestion(BaseModel):
     emoji: str = ""
     # Пустая строка — заготовка: ответ ещё не заполнен организатором.
     answer: str = ""
+    # Только для music: исполнитель (или согласованный источник) песни.
+    artist: str = ""
     accepted: list[str] = Field(default_factory=list)
 
     @field_validator("id")
@@ -99,6 +102,8 @@ class ContestManifest(BaseModel):
                 raise ValueError("Для формата image поле music_folder запрещено")
             if any("emoji" in question.model_fields_set for question in self.questions):
                 raise ValueError("Для формата image поле emoji запрещено")
+            if any("artist" in question.model_fields_set for question in self.questions):
+                raise ValueError("Для формата image поле artist запрещено")
             files = [question.file for question in self.questions]
             if any(not file.strip() for file in files):
                 raise ValueError("Для формата image у каждого вопроса обязателен file")
@@ -111,6 +116,8 @@ class ContestManifest(BaseModel):
                 raise ValueError("Для формата emoji поле music_folder запрещено")
             if any("file" in question.model_fields_set for question in self.questions):
                 raise ValueError("Для формата emoji поле file запрещено")
+            if any("artist" in question.model_fields_set for question in self.questions):
+                raise ValueError("Для формата emoji поле artist запрещено")
         else:
             if "photo_folder" in self.model_fields_set:
                 raise ValueError("Для формата music photo_folder запрещён")
@@ -188,11 +195,16 @@ class ContestAnswerRequest(BaseModel):
 
 
 class ContestAnswerResult(BaseModel):
-    """Результат проверки ответа. `answer` заполняется только при успехе."""
+    """Результат проверки ответа.
+
+    `answer` и `artist` заполняются только при успехе; `artist` — только у
+    music-формата.
+    """
 
     question_id: str
     correct: bool
     answer: str | None = None
+    artist: str | None = None
 
 
 class ContestRevealRequest(BaseModel):
@@ -209,7 +221,11 @@ class ContestRevealRequest(BaseModel):
 
 
 class ContestRevealResult(BaseModel):
-    """Канонический ответ задания, явно раскрытый участнику."""
+    """Канонический ответ задания, явно раскрытый участнику.
+
+    `artist` заполняется только у music-формата.
+    """
 
     question_id: str
     answer: str
+    artist: str | None = None

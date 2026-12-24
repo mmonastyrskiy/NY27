@@ -126,6 +126,25 @@ MUSIC_PRESENT_ACCEPTED: dict[int, list[str]] = {
     1: ["Merry Christmas", "Merry Chrismas", "Last Cristmas"],
     14: ["Новогодняя песня", "Хлопушки (Новогодняя)"],
 }
+# Утверждённый список исполнителей из присланного заказчиком скриншота.
+MUSIC_PRESENT_ARTISTS: dict[int, str] = {
+    1: "Wham!",
+    2: "Дилижанс",
+    3: "Виктор Третьяков",
+    4: "София Ротару",
+    5: "Верка Сердючка",
+    6: "Аркадий Хоралов",
+    7: "Детский хор «Великан»",
+    8: "Анжелика Варум",
+    9: "к/ф «Чародеи»",
+    10: "м/ф «Ну! Погоди»",
+    11: "В. Толкунова",
+    12: "Глюкоза",
+    13: "А. Пугачева и К. Арбакайте",
+    14: "Блестящие",
+    15: "Н. Кадышева",
+    16: "Э. Хиль",
+}
 MUSIC_FOLDER = "meee-lodiya"
 TRACK_BYTES = b"ID3-ny27-neutral-track"
 
@@ -236,6 +255,7 @@ def _music_questions(count: int = 16) -> list[dict[str, object]]:
             "id": f"q{number:02d}",
             "file": f"{number}.mp3",
             "answer": MUSIC_ANSWERS[number - 1],
+            "artist": MUSIC_PRESENT_ARTISTS[number],
         }
         if number in MUSIC_ACCEPTED:
             question["accepted"] = MUSIC_ACCEPTED[number]
@@ -1077,6 +1097,7 @@ def test_music_manifest_is_valid_without_photo_folder_and_emoji() -> None:
     assert len(manifest.questions) == 16
     assert all(question.file for question in manifest.questions)
     assert all(question.answer for question in manifest.questions)
+    assert all(question.artist for question in manifest.questions)
     assert all("emoji" not in question.model_fields_set for question in manifest.questions)
 
     root_manifest = ContestManifest.model_validate(_music_payload(music_folder=""))
@@ -1108,6 +1129,16 @@ def test_manifest_validation_rejects_mixed_music_fields() -> None:
         payload["music_folder"] = ""
         with pytest.raises(ValidationError):
             ContestManifest.model_validate(payload)
+
+    image_questions = _questions()
+    image_questions[0]["artist"] = "Кто-то"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_image_payload(image_questions))
+
+    emoji_questions = _emoji_questions()
+    emoji_questions[0]["artist"] = "Кто-то"
+    with pytest.raises(ValidationError):
+        ContestManifest.model_validate(_emoji_payload(emoji_questions))
 
     with_null_music_folder = _image_payload()
     with_null_music_folder["music_folder"] = None
@@ -1244,7 +1275,15 @@ def test_music_contest_is_soon_until_all_tracks_are_registered(settings: Setting
 
 @pytest.mark.parametrize(
     "mutate",
-    ["blank_answer", "whitespace_answer", "punctuation_answer", "missing_question"],
+    [
+        "blank_answer",
+        "whitespace_answer",
+        "punctuation_answer",
+        "missing_question",
+        "blank_artist",
+        "whitespace_artist",
+        "missing_artist",
+    ],
 )
 def test_music_contest_stays_soon_when_manifest_is_incomplete(
     settings: Settings,
@@ -1257,6 +1296,12 @@ def test_music_contest_stays_soon_when_manifest_is_incomplete(
         questions[3]["answer"] = "   "
     elif mutate == "punctuation_answer":
         questions[3]["answer"] = "!!!"
+    elif mutate == "blank_artist":
+        questions[3]["artist"] = ""
+    elif mutate == "whitespace_artist":
+        questions[3]["artist"] = "   "
+    elif mutate == "missing_artist":
+        del questions[3]["artist"]
     else:
         questions = questions[:15]
     _write_music_manifest(settings, questions=questions)
@@ -1351,6 +1396,9 @@ def test_open_music_contest_questions_expose_audio_without_answers(settings: Set
         for answer in answer_texts:
             assert answer not in response.text
             assert answer not in list_response.text
+        for artist in MUSIC_PRESENT_ARTISTS.values():
+            assert artist not in response.text
+            assert artist not in list_response.text
 
 
 @pytest.mark.parametrize("music_folder", ["", None])
@@ -1393,6 +1441,8 @@ def test_music_answer_check_normalizes_accepts_variants_and_returns_canonical(
             ("q16", "у леса на опушке", True, MUSIC_ANSWERS[15]),
             ("q01", "ирония судьбы", False, None),
             ("q03", "Это будет лучший год", False, None),
+            ("q01", "Wham!", False, None),
+            ("q01", "Merry Christmas Wham!", False, None),
         ]
 
         for question_id, answer, expected_correct, canonical in cases:
@@ -1406,6 +1456,7 @@ def test_music_answer_check_normalizes_accepts_variants_and_returns_canonical(
             assert body["correct"] is expected_correct
             if expected_correct:
                 assert body["answer"] == canonical
+                assert body["artist"] == MUSIC_PRESENT_ARTISTS[int(question_id[1:])]
             else:
                 assert body == {"question_id": question_id, "correct": False}
 
@@ -1417,6 +1468,7 @@ def test_music_answer_check_normalizes_accepts_variants_and_returns_canonical(
         assert repeated.status_code == 200
         assert repeated.json()["correct"] is True
         assert repeated.json()["answer"] == "Merry Christmas"
+        assert repeated.json()["artist"] == "Wham!"
 
 
 def test_music_answer_check_returns_404_409_and_422(settings: Settings) -> None:
@@ -1484,6 +1536,9 @@ def test_repository_music_manifest_matches_approved_song_list() -> None:
     assert [item["answer"] for item in questions] == [
         MUSIC_PRESENT_ANSWERS[number] for number in MUSIC_PRESENT_NUMBERS
     ]
+    assert [item["artist"] for item in questions] == [
+        MUSIC_PRESENT_ARTISTS[number] for number in MUSIC_PRESENT_NUMBERS
+    ]
     assert all("emoji" not in item for item in questions)
     accepted = {
         number: item["accepted"]
@@ -1539,16 +1594,22 @@ def test_reveal_returns_canonical_answer_for_all_formats_without_side_effects(
 ) -> None:
     _open_all_contests_for_reveal(settings)
     cases = [
-        ("ti-cozel", "q04", ANSWER_TEXTS[3], "на фига козе баян"),
-        ("emoji", "q04", EMOJI_ANSWER_TEXTS[3], "двенадцать месяцев"),
-        ("music", "q16", MUSIC_ANSWERS[15], "У леса на опушке"),
+        ("ti-cozel", "q04", ANSWER_TEXTS[3], "на фига козе баян", None),
+        ("emoji", "q04", EMOJI_ANSWER_TEXTS[3], "двенадцать месяцев", None),
+        (
+            "music",
+            "q16",
+            MUSIC_PRESENT_ANSWERS[16],
+            "У леса на опушке",
+            MUSIC_PRESENT_ARTISTS[16],
+        ),
     ]
 
     with TestClient(app) as client:
         with app.state.session_factory() as session:
             media_before = session.query(Media).count()
 
-        for slug, question_id, canonical, accepted_variant in cases:
+        for slug, question_id, canonical, accepted_variant, artist in cases:
             questions_url = f"/api/v1/contests/{slug}/questions"
             questions_before = client.get(questions_url)
             contests_before = client.get("/api/v1/contests")
@@ -1556,12 +1617,17 @@ def test_reveal_returns_canonical_answer_for_all_formats_without_side_effects(
             assert contests_before.status_code == 200
             assert canonical not in questions_before.text
             assert "accepted" not in questions_before.text
+            if artist is not None:
+                assert artist not in questions_before.text
 
             reveal_url = f"/api/v1/contests/{slug}/reveal"
             first = client.post(reveal_url, json={"question_id": question_id})
             assert first.status_code == 200
             body = first.json()
-            assert body == {"question_id": question_id, "answer": canonical}
+            expected = {"question_id": question_id, "answer": canonical}
+            if artist is not None:
+                expected["artist"] = artist
+            assert body == expected
             assert body["answer"] != accepted_variant
             assert "accepted" not in body
             assert "correct" not in body
@@ -1575,6 +1641,8 @@ def test_reveal_returns_canonical_answer_for_all_formats_without_side_effects(
             assert client.get(questions_url).json() == questions_before.json()
             assert client.get("/api/v1/contests").json() == contests_before.json()
             assert canonical not in client.get(questions_url).text
+            if artist is not None:
+                assert artist not in client.get(questions_url).text
 
         with app.state.session_factory() as session:
             assert session.query(Media).count() == media_before

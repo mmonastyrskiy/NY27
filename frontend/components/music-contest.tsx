@@ -9,6 +9,7 @@ import { HotkeyHint } from "@/components/hotkey-hint";
 import { MusicCard } from "@/components/music-card";
 import {
   isMusicContestQuestion,
+  revealContestAnswer,
   type ContestQuestion,
   type MusicContestQuestion,
 } from "@/lib/api";
@@ -68,8 +69,11 @@ function MusicContestContent({
   const taskListRef = useRef<HTMLUListElement>(null);
   const visibleTaskRef = useRef<HTMLLIElement>(null);
   const shouldFocusTaskRef = useRef(false);
+  const artistEnrichmentAttemptedRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
   const {
     solved,
+    solvedArtists,
     values,
     pending,
     feedback,
@@ -81,6 +85,7 @@ function MusicContestContent({
     handleSubmit,
     handleReset,
     revealed,
+    revealedArtists,
     revealPending,
     revealError,
     confirmQuestion,
@@ -90,16 +95,57 @@ function MusicContestContent({
     requestReveal,
     confirmReveal,
     cancelReveal,
+    rememberSolvedArtist,
   } = useContestReveal({
     slug: CONTEST_SLUG,
     questions,
     resetConfirmMessage: RESET_CONFIRM_MESSAGE,
     skipConfirm: skipRevealConfirm,
   });
+  const solvedRef = useRef(solved);
+  solvedRef.current = solved;
   const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
     questions,
     slideshow,
   );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Старый прогресс хранит только название. Для уже решённых вопросов без
+  // исполнителя один раз берём его из существующего stateless reveal.
+  // Это не переводит задание в «раскрыто» и не меняет прогресс.
+  useEffect(() => {
+    for (const attemptedId of Array.from(artistEnrichmentAttemptedRef.current)) {
+      if (!(attemptedId in solved)) {
+        artistEnrichmentAttemptedRef.current.delete(attemptedId);
+      }
+    }
+    for (const questionId of Object.keys(solved)) {
+      if (solvedArtists[questionId]) {
+        continue;
+      }
+      if (artistEnrichmentAttemptedRef.current.has(questionId)) {
+        continue;
+      }
+      artistEnrichmentAttemptedRef.current.add(questionId);
+      void revealContestAnswer(CONTEST_SLUG, questionId)
+        .then((result) => {
+          const artist = result.artist?.trim();
+          if (mountedRef.current && artist && solvedRef.current[questionId]) {
+            rememberSolvedArtist(questionId, artist);
+          }
+        })
+        .catch(() => {
+          // Прогресс остаётся решённым; попробуем восстановить исполнителя
+          // при следующем открытии страницы.
+        });
+    }
+  }, [rememberSolvedArtist, solved, solvedArtists]);
 
   // После кнопок «Назад»/«Далее» фокус не должен оставаться на кнопке
   // навигации: иначе следующий Пробел снова переключит слайд. Переводим
@@ -279,6 +325,11 @@ function MusicContestContent({
                       <div className="contest-task__solved">
                         <p className="contest-task__verdict">Отгадано</p>
                         <p className="contest-task__answer">{solved[question.id]}</p>
+                        {solvedArtists[question.id] ? (
+                          <p className="contest-task__artist">
+                            Исполнитель: {solvedArtists[question.id]}
+                          </p>
+                        ) : null}
                       </div>
                     ) : visibleFeedback ? (
                       <p
@@ -293,6 +344,9 @@ function MusicContestContent({
                     questionId={question.id}
                     questionPosition={question.position}
                     revealedAnswer={revealedAnswer}
+                    revealedArtist={
+                      isRevealed ? revealedArtists[question.id] : undefined
+                    }
                     solved={isSolved}
                     pending={isRevealPending}
                     busy={hasPendingAnswerCheck || anyRevealPending}

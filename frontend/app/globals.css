@@ -1607,6 +1607,23 @@ html[data-sidebar="collapsed"] .sidebar__list {
   font-weight: 600;
 }
 
+.contest-task__artist,
+.contest-reveal__artist {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.contest-task__artist {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
+.contest-reveal__artist {
+  display: block;
+  margin-top: 4px;
+}
+
 .contest-task__message {
   margin: 0;
   font-weight: 600;

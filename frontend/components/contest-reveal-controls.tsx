@@ -7,6 +7,8 @@ interface ContestRevealControlProps {
   questionPosition: number;
   /** Канонический ответ, если задание уже раскрыто на этой странице. */
   revealedAnswer?: string;
+  /** Исполнитель раскрытого ответа (только у музыкального конкурса). */
+  revealedArtist?: string;
   solved: boolean;
   pending: boolean;
   /** Другой запрос (проверка или раскрытие) временно блокирует действие. */
@@ -26,6 +28,7 @@ export function ContestRevealControl({
   questionId,
   questionPosition,
   revealedAnswer,
+  revealedArtist,
   solved,
   pending,
   busy,
@@ -47,6 +50,11 @@ export function ContestRevealControl({
         >
           <span>Ответ раскрыт — прогресс не засчитан</span>
           <span className="visually-hidden"> Ответ: {revealedAnswer}</span>
+          {revealedArtist ? (
+            <span className="contest-reveal__artist">
+              Исполнитель: {revealedArtist}
+            </span>
+          ) : null}
         </div>
       </div>
     );

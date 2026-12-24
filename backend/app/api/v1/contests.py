@@ -47,9 +47,10 @@ def list_contest_questions_endpoint(
     music-формата — `id`, `position` и `audio` (метаданные музыкального
     файла `MediaRead` с `kind="music"`).
 
-    Правильных ответов здесь нет — они возвращаются только в успешном
-    `POST .../answers` или при явном раскрытии через `POST .../reveal`.
-    Пока конкурс не готов, отвечает `409` с кодом `contest_not_ready`.
+    Правильных ответов и исполнителей здесь нет — они возвращаются только
+    в успешном `POST .../answers` или при явном раскрытии через
+    `POST .../reveal`. Пока конкурс не готов, отвечает `409` с кодом
+    `contest_not_ready`.
     """
 
     return contest_service.list_questions(db, settings, slug)
@@ -71,7 +72,8 @@ def check_contest_answer_endpoint(
 
     Нормализация: регистр, `ё → е`, пунктуация → пробел, сжатие пробелов.
     При верном ответе возвращается каноническая формулировка в поле `answer`,
-    при неверном — только `{"question_id": "...", "correct": false}`.
+    а у music-формата — ещё и `artist`; при неверном — только
+    `{"question_id": "...", "correct": false}`.
     """
 
     return contest_service.check_answer(
@@ -86,6 +88,7 @@ def check_contest_answer_endpoint(
 @router.post(
     "/{slug}/reveal",
     response_model=ContestRevealResult,
+    response_model_exclude_none=True,
     summary="Раскрыть правильный ответ",
 )
 def reveal_contest_answer_endpoint(
@@ -99,6 +102,8 @@ def reveal_contest_answer_endpoint(
     Тело запроса: `{"question_id": "q01"}`. Успешный ответ `200 OK`:
     `{"question_id": "q01", "answer": "Карнавальная ночь"}` — всегда
     каноническая формулировка из манифеста, без `accepted` и `correct`.
+    У music-формата в ответе также есть канонический `artist`:
+    `{"question_id": "q01", "answer": "Last Christmas", "artist": "Wham!"}`.
     Эндпоинт работает для `image`, `emoji` и `music`; он stateless, не
     засчитывает победу, не хранит попытки и разрешает повторные вызовы.
 

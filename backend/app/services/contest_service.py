@@ -117,13 +117,17 @@ def _is_open(db: Session, manifest: ContestManifest) -> bool:
 
     Для image-формата нужны все ответы и все картинки в медиатеке; для
     emoji-формата — все ответы и непустые эмодзи-подсказки, без обращения
-    к медиатеке; для music-формата — все ответы и все аудиофайлы с
-    `kind="music"` по путям из `music_folder` и `file`.
+    к медиатеке; для music-формата — все ответы, непустые исполнители и
+    все аудиофайлы с `kind="music"` по путям из `music_folder` и `file`.
     """
 
     if manifest.total_questions == 0 or len(manifest.questions) != manifest.total_questions:
         return False
     if any(normalize_answer(question.answer) == "" for question in manifest.questions):
+        return False
+    if manifest.format == "music" and any(
+        not question.artist.strip() for question in manifest.questions
+    ):
         return False
     if manifest.format == "emoji":
         return all(bool(question.emoji.strip()) for question in manifest.questions)
@@ -136,7 +140,7 @@ def _not_ready_message(manifest: ContestManifest) -> str:
     if manifest.format == "emoji":
         return "Конкурс ещё не готов: не хватает вопросов или эмодзи-подсказок"
     if manifest.format == "music":
-        return "Конкурс ещё не готов: не хватает вопросов, ответов или аудиофайлов"
+        return "Конкурс ещё не готов: не хватает вопросов, ответов, исполнителей или аудиофайлов"
     return "Конкурс ещё не готов: не хватает вопросов или картинок"
 
 
@@ -234,6 +238,7 @@ def check_answer(
             question_id=question.id,
             correct=True,
             answer=question.answer,
+            artist=question.artist.strip() if manifest.format == "music" else None,
         )
     return ContestAnswerResult(question_id=question.id, correct=False)
 
@@ -247,7 +252,8 @@ def reveal_answer(
     """Явно вернуть канонический ответ, не засчитывая победу и не сохраняя попытку.
 
     Порядок проверок совпадает с ``check_answer``: конкурс, затем вопрос,
-    затем готовность. Ответ всегда канонический (`answer`), без `accepted`.
+    затем готовность. Ответ всегда канонический (`answer`), без `accepted`;
+    у music-формата рядом возвращается канонический `artist`.
     Действие stateless: повторный вызов разрешён и не создаёт побочных эффектов.
     """
 
@@ -260,4 +266,8 @@ def reveal_answer(
         raise ContestQuestionNotFoundError("Вопрос не найден")
     if not _is_open(db, manifest):
         raise ContestNotReadyError(_not_ready_message(manifest))
-    return ContestRevealResult(question_id=question.id, answer=question.answer)
+    return ContestRevealResult(
+        question_id=question.id,
+        answer=question.answer,
+        artist=question.artist.strip() if manifest.format == "music" else None,
+    )
