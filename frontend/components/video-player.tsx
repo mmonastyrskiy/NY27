@@ -25,6 +25,8 @@ interface VideoPlayerProps {
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   onAspectRatioChange?: (ratio: number) => void;
+  /** Автоматически запускать видео после загрузки. По умолчанию — да, как в модальном окне. */
+  autoPlay?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export function VideoPlayer({
   isFullscreen,
   onToggleFullscreen,
   onAspectRatioChange,
+  autoPlay = true,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -45,20 +48,35 @@ export function VideoPlayer({
   const [isMuted, setIsMuted] = useState(false);
   const [hasPlaybackError, setHasPlaybackError] = useState(false);
 
-  // Пытаемся запустить видео сразу после открытия модального окна. Если браузер
-  // запретит автозапуск, останется большая кнопка Play и обычные элементы управления.
+  // После смены источника возвращаем состояние плеера к началу. В модальном
+  // окне (autoPlay по умолчанию) пытаемся сразу запустить ролик; если браузер
+  // запретит автозапуск, останется большая кнопка Play. В караоке автозапуск
+  // выключен, поэтому новый ролик ждёт явного нажатия Play.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) {
       return;
     }
-    try {
-      const attempt = video.play();
-      attempt?.catch(() => undefined);
-    } catch {
-      // Видео всё равно можно запустить вручную.
+    setCurrentTime(0);
+    setDuration(0);
+    setIsPlaying(false);
+    setHasPlaybackError(false);
+
+    if (autoPlay) {
+      try {
+        const attempt = video.play();
+        attempt?.catch(() => undefined);
+      } catch {
+        // Видео всё равно можно запустить вручную.
+      }
+    } else {
+      video.pause();
     }
-  }, [src]);
+
+    return () => {
+      video.pause();
+    };
+  }, [src, autoPlay]);
 
   const togglePlayback = useCallback(() => {
     const video = videoRef.current;
@@ -73,7 +91,12 @@ export function VideoPlayer({
 
     try {
       const attempt = video.play();
-      attempt?.catch(() => undefined);
+      attempt?.catch(() => {
+        if (videoRef.current === video) {
+          setIsPlaying(false);
+          setHasPlaybackError(true);
+        }
+      });
     } catch {
       setHasPlaybackError(true);
     }
