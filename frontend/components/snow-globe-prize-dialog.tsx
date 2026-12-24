@@ -6,6 +6,7 @@ import type { SnowGlobePrizeSnapshot } from "@/lib/api";
 
 export interface SnowGlobePrizeDialogProps {
   prize: SnowGlobePrizeSnapshot;
+  number: number;
   onClose: () => void;
 }
 
@@ -22,7 +23,7 @@ const FOCUSABLE_SELECTOR = [
  * Доступное модальное окно подарка: focus trap, возврат фокуса, Escape,
  * клик по подложке, крестик и «Отлично!». Закрытое окно в DOM не остаётся.
  */
-export function SnowGlobePrizeDialog({ prize, onClose }: SnowGlobePrizeDialogProps) {
+export function SnowGlobePrizeDialog({ prize, number, onClose }: SnowGlobePrizeDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -119,6 +120,9 @@ export function SnowGlobePrizeDialog({ prize, onClose }: SnowGlobePrizeDialogPro
         <h2 id={titleId} className="sg-dialog__title">
           Ваш подарок
         </h2>
+        <p className="sg-dialog__number">
+          Ваш номер: <strong>{number}</strong>
+        </p>
         <div className="sg-dialog__emoji" aria-hidden="true">
           {prize.emoji}
         </div>

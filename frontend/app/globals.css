@@ -4357,6 +4357,26 @@ html[data-sidebar="collapsed"] .sidebar__list {
   text-align: center;
 }
 
+.sg-lottery__shortcut {
+  margin: -8px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.sg-lottery__shortcut kbd {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
 .sg-lottery__globe {
   position: relative;
   display: block;
@@ -4431,6 +4451,25 @@ html[data-sidebar="collapsed"] .sidebar__list {
   animation: sg-reveal-pop 0.5s ease-out;
 }
 
+.sg-lottery__number {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff2c9;
+  font-family: var(--font-display);
+  font-size: clamp(6rem, 24vw, 10rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow:
+    0 0 26px rgba(243, 205, 133, 0.65),
+    0 16px 28px rgba(1, 6, 18, 0.55);
+  pointer-events: none;
+  animation: sg-reveal-pop 0.5s ease-out;
+}
+
 .sg-lottery__shake-button {
   min-width: 230px;
 }
@@ -4497,6 +4536,14 @@ html[data-sidebar="collapsed"] .sidebar__list {
   background: var(--gold-soft);
   color: #ffe6b2;
   font-weight: 700;
+  text-align: center;
+}
+
+.sg-lottery__numbers {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
   text-align: center;
 }
 
@@ -4593,6 +4640,54 @@ html[data-sidebar="collapsed"] .sidebar__list {
   line-height: 1.6;
 }
 
+.sg-lottery__history {
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(20, 38, 66, 0.66), rgba(8, 18, 36, 0.54));
+}
+
+.sg-lottery__history .sg-lottery__section-title {
+  margin-bottom: 10px;
+}
+
+.sg-lottery__history-empty {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.sg-lottery__history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sg-lottery__history-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(9, 23, 44, 0.48);
+  line-height: 1.4;
+}
+
+.sg-lottery__history-number {
+  color: var(--frost);
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-lottery__history-prize {
+  font-weight: 700;
+}
+
 .sg-lottery__confetti {
   position: absolute;
   inset: 0;
@@ -4673,6 +4768,14 @@ html[data-sidebar="collapsed"] .sidebar__list {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+.sg-dialog__number {
+  margin: 0 0 8px;
+  color: var(--frost);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .sg-dialog__emoji {

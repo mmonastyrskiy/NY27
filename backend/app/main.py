@@ -20,6 +20,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Номерной пул, ожидающий ход и история живут только в памяти:
+        # каждый старт процесса начинает лотерею заново.
+        _app.state.snow_globe_runtime = snow_globe_service.SnowGlobeRuntime(
+            resolved_settings.snow_globe_n
+        )
         resolved_settings.ensure_storage_directories()
         Base.metadata.create_all(bind=engine)
         ensure_media_schema(engine)

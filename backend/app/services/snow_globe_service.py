@@ -7,27 +7,36 @@
 from __future__ import annotations
 
 import secrets
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from threading import RLock
+from uuid import uuid4
 
 from pydantic import ValidationError
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..core.config import Settings
 from ..core.exceptions import (
     SnowGlobeNotReadyError,
+    SnowGlobeNumbersExhaustedError,
     SnowGlobeSoldOutError,
+    SnowGlobeTurnNotCurrentError,
 )
-from ..models.snow_globe import SnowGlobeDraw, SnowGlobePrize
+from ..models.snow_globe import SnowGlobePrize
 from ..schemas.snow_globe import (
-    SnowGlobeDrawResponse,
-    SnowGlobeLastDraw,
+    SnowGlobeHistoryEntry,
+    SnowGlobeNumbersRead,
+    SnowGlobePendingTurn,
     SnowGlobePrizeRead,
     SnowGlobePrizeSnapshot,
+    SnowGlobeRevealResult,
     SnowGlobeSeedPrize,
     SnowGlobeSource,
+    SnowGlobeStage,
     SnowGlobeStateRead,
     SnowGlobeStatus,
+    SnowGlobeTurnRead,
 )
 from ..snow_globe.mock_prizes import load_mock_prizes
 
@@ -105,153 +114,320 @@ def _prize_read(prize: SnowGlobePrize) -> SnowGlobePrizeRead:
     )
 
 
-def _last_draw(db: Session, source: SnowGlobeSource) -> SnowGlobeLastDraw | None:
-    draw = db.scalar(
-        select(SnowGlobeDraw)
-        .where(SnowGlobeDraw.source == source)
-        .order_by(SnowGlobeDraw.number.desc())
-        .limit(1)
+@dataclass(frozen=True)
+class _PendingTurn:
+    id: str
+    number: int
+    opened_at: datetime
+    source: SnowGlobeSource
+
+
+@dataclass(frozen=True)
+class _HistoryEntry:
+    turn_id: str
+    number: int
+    prize: SnowGlobePrizeSnapshot
+    drawn_at: datetime
+
+
+@dataclass
+class _SourceSession:
+    pending: _PendingTurn | None = None
+    issued_numbers: set[int] = field(default_factory=set)
+    history: list[_HistoryEntry] = field(default_factory=list)
+    completed: dict[str, _HistoryEntry] = field(default_factory=dict)
+
+
+@dataclass
+class SnowGlobeRuntime:
+    """Неперсистентная номерная сессия лотереи одного процесса backend.
+
+    Объект создаётся заново при старте приложения. Номера, ожидающий ход и
+    история живут только здесь и исчезают при перезапуске. Остатки призов
+    по-прежнему хранятся в SQLite.
+    """
+
+    n: int
+    lock: RLock = field(default_factory=RLock)
+    sessions: dict[SnowGlobeSource, _SourceSession] = field(
+        default_factory=lambda: {
+            "mock": _SourceSession(),
+            "prod": _SourceSession(),
+        }
     )
-    if draw is None:
-        return None
-    return SnowGlobeLastDraw(
-        number=draw.number,
-        prize=SnowGlobePrizeSnapshot(
-            id=draw.prize_id,
-            emoji=draw.emoji,
-            title=draw.title,
-            description=draw.description,
-        ),
-        drawn_at=draw.drawn_at,
+
+    def session(self, source: SnowGlobeSource) -> _SourceSession:
+        return self.sessions[source]
+
+
+def _prize_snapshot(prize: SnowGlobePrize) -> SnowGlobePrizeSnapshot:
+    return SnowGlobePrizeSnapshot(
+        id=prize.id,
+        emoji=prize.emoji,
+        title=prize.title,
+        description=prize.description,
     )
 
 
-def _draws_count(db: Session, source: SnowGlobeSource) -> int:
-    count = db.scalar(
-        select(func.count()).select_from(SnowGlobeDraw).where(SnowGlobeDraw.source == source)
+def _pending_read(pending: _PendingTurn) -> SnowGlobePendingTurn:
+    return SnowGlobePendingTurn(
+        id=pending.id,
+        number=pending.number,
+        opened_at=pending.opened_at,
     )
-    return int(count or 0)
 
 
-def get_state(db: Session, settings: Settings) -> SnowGlobeStateRead:
-    """Собрать публичное состояние лотереи, не меняя остатки и журнал."""
+def _history_read(entry: _HistoryEntry) -> SnowGlobeHistoryEntry:
+    return SnowGlobeHistoryEntry(
+        turn_id=entry.turn_id,
+        number=entry.number,
+        prize=entry.prize,
+        drawn_at=entry.drawn_at,
+    )
 
-    requested = requested_source(settings)
-    source, fallback = resolve_source(db, settings)
-    prizes = _active_prizes(db, source)
-    return SnowGlobeStateRead(
-        requested_source=requested,
+
+def _turn_read(pending: _PendingTurn) -> SnowGlobeTurnRead:
+    return SnowGlobeTurnRead(
+        turn_id=pending.id,
+        number=pending.number,
+        opened_at=pending.opened_at,
+        source=pending.source,
+    )
+
+
+def _reveal_read(entry: _HistoryEntry, source: SnowGlobeSource) -> SnowGlobeRevealResult:
+    return SnowGlobeRevealResult(
+        turn_id=entry.turn_id,
+        number=entry.number,
+        prize=entry.prize,
+        drawn_at=entry.drawn_at,
         source=source,
-        fallback_to_mock=fallback,
-        status=_status_for(prizes),
-        draws_count=_draws_count(db, source),
-        last_draw=_last_draw(db, source),
-        prizes=[_prize_read(prize) for prize in prizes],
     )
+
+
+def get_state(
+    db: Session,
+    settings: Settings,
+    runtime: SnowGlobeRuntime,
+) -> SnowGlobeStateRead:
+    """Собрать состояние источника, не меняя остатки, номера и историю."""
+
+    with runtime.lock:
+        requested = requested_source(settings)
+        source, fallback = resolve_source(db, settings)
+        prizes = _active_prizes(db, source)
+        session = runtime.session(source)
+        pending = session.pending
+        issued = len(session.issued_numbers)
+        stage: SnowGlobeStage = 2 if pending is not None else 1
+        return SnowGlobeStateRead(
+            requested_source=requested,
+            source=source,
+            fallback_to_mock=fallback,
+            status=_status_for(prizes),
+            stage=stage,
+            pending_turn=_pending_read(pending) if pending is not None else None,
+            numbers=SnowGlobeNumbersRead(
+                n=runtime.n,
+                issued=issued,
+                available=runtime.n - issued,
+            ),
+            history=[_history_read(entry) for entry in reversed(session.history)],
+            prizes=[_prize_read(prize) for prize in prizes],
+        )
 
 
 def _begin_immediate(db: Session) -> None:
     """Начать транзакцию с блокировкой записи SQLite.
 
     `BEGIN IMMEDIATE` берёт RESERVED-lock до чтения остатков, поэтому
-    параллельные draw сериализуются и не могут списать одну единицу тиража
-    дважды.
+    параллельные изменения остатков сериализуются и не могут списать одну
+    единицу тиража дважды.
     """
 
     if db.in_transaction():
-        # Чтение до вызова draw (например, в юнит-тестах сервиса) могло открыть
-        # обычную транзакцию. Для записи нужна явная IMMEDIATE-транзакция.
+        # Чтение до вызова второго этапа могло открыть обычную транзакцию.
         db.commit()
     db.execute(text("BEGIN IMMEDIATE"))
 
 
-def draw_prize(db: Session, settings: Settings) -> SnowGlobeDrawResponse:
-    """Случайно выбрать доступную единицу тиража и записать ход.
+def _choose_number(n: int, issued: set[int]) -> int:
+    """Равновероятно выбрать свободный номер и вернуть его как число 1..N."""
 
-    Всё чтение остатков, выбор, списание и запись снимка происходят в одной
-    транзакции с блокировкой записи. Любая ошибка откатывает и остаток, и
-    журнал.
+    available = n - len(issued)
+    if available <= 0:
+        raise SnowGlobeNumbersExhaustedError("Все номера разыграны")
+
+    rank = secrets.randbelow(available)
+    candidate = 1
+    for used in sorted(issued):
+        gap = used - candidate
+        if rank < gap:
+            return candidate + rank
+        rank -= gap
+        candidate = used + 1
+    return candidate + rank
+
+
+def _new_turn_id(runtime: SnowGlobeRuntime) -> str:
+    while True:
+        identifier = str(uuid4())
+        if all(
+            not (
+                (session.pending is not None and session.pending.id == identifier)
+                or identifier in session.completed
+            )
+            for session in runtime.sessions.values()
+        ):
+            return identifier
+
+
+def start_turn(
+    db: Session,
+    settings: Settings,
+    runtime: SnowGlobeRuntime,
+) -> tuple[SnowGlobeTurnRead, bool]:
+    """Первый этап: выдать и зарезервировать уникальный номер.
+
+    Возвращает ответ и признак создания нового хода. Повтор при существующем
+    ожидающем ходе возвращает тот же номер без нового резервирования.
     """
 
-    try:
-        _begin_immediate(db)
-        requested = requested_source(settings)
-        source, fallback = resolve_source(db, settings)
+    with runtime.lock:
+        source, _fallback = resolve_source(db, settings)
+        session = runtime.session(source)
+        if session.pending is not None:
+            return _turn_read(session.pending), False
+
         prizes = _active_prizes(db, source)
         if not prizes:
             raise SnowGlobeNotReadyError("В каталоге нет активных призов")
-
-        available = [prize for prize in prizes if prize.quantity_remaining > 0]
-        total_tickets = sum(prize.quantity_remaining for prize in available)
-        if total_tickets <= 0:
+        if not any(prize.quantity_remaining > 0 for prize in prizes):
             raise SnowGlobeSoldOutError("Все призы разыграны")
+        if len(session.issued_numbers) >= runtime.n:
+            raise SnowGlobeNumbersExhaustedError("Все номера разыграны")
 
-        ticket = secrets.randbelow(total_tickets)
-        chosen: SnowGlobePrize | None = None
-        for prize in available:
-            if ticket < prize.quantity_remaining:
-                chosen = prize
-                break
-            ticket -= prize.quantity_remaining
-        if chosen is None:  # pragma: no cover - защита от нарушения инварианта
-            raise SnowGlobeSoldOutError("Все призы разыграны")
-
-        chosen.quantity_remaining -= 1
-        chosen.updated_at = datetime.now(UTC)
-
-        latest_number = db.scalar(
-            select(func.max(SnowGlobeDraw.number)).where(SnowGlobeDraw.source == source)
-        )
-        number = int(latest_number or 0) + 1
-        drawn_at = datetime.now(UTC)
-        draw = SnowGlobeDraw(
-            source=source,
+        number = _choose_number(runtime.n, session.issued_numbers)
+        pending = _PendingTurn(
+            id=_new_turn_id(runtime),
             number=number,
-            prize_id=chosen.id,
-            emoji=chosen.emoji,
-            title=chosen.title,
-            description=chosen.description,
+            opened_at=datetime.now(UTC),
+            source=source,
+        )
+        session.issued_numbers.add(number)
+        session.pending = pending
+        return _turn_read(pending), True
+
+
+def _find_pending(
+    runtime: SnowGlobeRuntime,
+    turn_id: str,
+) -> tuple[_PendingTurn, _SourceSession] | None:
+    for session in runtime.sessions.values():
+        if session.pending is not None and session.pending.id == turn_id:
+            return session.pending, session
+    return None
+
+
+def _find_completed(
+    runtime: SnowGlobeRuntime,
+    turn_id: str,
+) -> tuple[_HistoryEntry, SnowGlobeSource] | None:
+    for source, session in runtime.sessions.items():
+        entry = session.completed.get(turn_id)
+        if entry is not None:
+            return entry, source
+    return None
+
+
+def reveal_prize(
+    db: Session,
+    runtime: SnowGlobeRuntime,
+    turn_id: str,
+) -> tuple[SnowGlobeRevealResult, bool]:
+    """Второй этап: выбрать приз для ожидающего хода и завершить его.
+
+    Приз выбирается только здесь. Номер и источник уже закреплены за ходом.
+    Повтор для завершённого хода возвращает сохранённый результат, не тратя
+    тираж повторно. Возвращает результат и признак первой выдачи.
+    """
+
+    with runtime.lock:
+        completed = _find_completed(runtime, turn_id)
+        if completed is not None:
+            entry, source = completed
+            return _reveal_read(entry, source), False
+
+        found = _find_pending(runtime, turn_id)
+        if found is None:
+            raise SnowGlobeTurnNotCurrentError("Ход не найден в текущей сессии лотереи")
+        pending, session = found
+
+        try:
+            _begin_immediate(db)
+            prizes = _active_prizes(db, pending.source)
+            if not prizes:
+                raise SnowGlobeNotReadyError("В каталоге нет активных призов")
+
+            available = [prize for prize in prizes if prize.quantity_remaining > 0]
+            total_tickets = sum(prize.quantity_remaining for prize in available)
+            if total_tickets <= 0:
+                raise SnowGlobeSoldOutError("Все призы разыграны")
+
+            ticket = secrets.randbelow(total_tickets)
+            chosen: SnowGlobePrize | None = None
+            for prize in available:
+                if ticket < prize.quantity_remaining:
+                    chosen = prize
+                    break
+                ticket -= prize.quantity_remaining
+            if chosen is None:  # pragma: no cover - защита от нарушения инварианта
+                raise SnowGlobeSoldOutError("Все призы разыграны")
+
+            chosen.quantity_remaining -= 1
+            chosen.updated_at = datetime.now(UTC)
+            snapshot = _prize_snapshot(chosen)
+            drawn_at = datetime.now(UTC)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        entry = _HistoryEntry(
+            turn_id=pending.id,
+            number=pending.number,
+            prize=snapshot,
             drawn_at=drawn_at,
         )
-        db.add(draw)
-        db.flush()
-
-        status: SnowGlobeStatus = (
-            "open" if any(prize.quantity_remaining > 0 for prize in prizes) else "sold_out"
-        )
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-
-    return SnowGlobeDrawResponse(
-        number=number,
-        prize=SnowGlobePrizeSnapshot(
-            id=chosen.id,
-            emoji=chosen.emoji,
-            title=chosen.title,
-            description=chosen.description,
-        ),
-        drawn_at=drawn_at,
-        requested_source=requested,
-        source=source,
-        fallback_to_mock=fallback,
-        status=status,
-    )
+        session.pending = None
+        session.history.append(entry)
+        session.completed[entry.turn_id] = entry
+        return _reveal_read(entry, pending.source), True
 
 
 def ensure_mock_prizes(db: Session) -> int:
-    """Первично наполнить `source = "mock"` из кодовой фикстуры.
+    """Подготовить демо-каталог при старте backend.
 
-    Если в таблице уже есть хотя бы одна моковая строка, ничего не меняется:
-    израсходованные остатки и изменения каталога переживают рестарт.
+    Пустой моковый каталог первично наполняется из кодовой фикстуры. Если
+    моковые строки уже есть, их остатки восстанавливаются до
+    `quantity_total`, но названия, описания, активность и порядок не
+    перезаписываются. Боевые строки `prod` не затрагиваются.
     """
 
     # Фикстура читается и валидируется всегда: её некорректность — ошибка
     # конфигурации сервера даже если строки уже когда-то были созданы.
     fixtures = load_mock_prizes()
-    existing = db.scalar(select(SnowGlobePrize.id).where(SnowGlobePrize.source == "mock").limit(1))
-    if existing is not None:
+    existing = list(db.scalars(select(SnowGlobePrize).where(SnowGlobePrize.source == "mock")).all())
+    if existing:
+        now = datetime.now(UTC)
+        changed = False
+        for prize in existing:
+            if prize.quantity_remaining != prize.quantity_total:
+                prize.quantity_remaining = prize.quantity_total
+                prize.updated_at = now
+                changed = True
+        if changed:
+            db.commit()
         return 0
 
     now = datetime.now(UTC)

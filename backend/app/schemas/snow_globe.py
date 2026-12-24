@@ -15,6 +15,7 @@ from pydantic import (
 
 SnowGlobeSource = Literal["mock", "prod"]
 SnowGlobeStatus = Literal["open", "sold_out", "not_ready"]
+SnowGlobeStage = Literal[1, 2]
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -45,7 +46,35 @@ class SnowGlobePrizeSnapshot(BaseModel):
     description: str
 
 
-class SnowGlobeLastDraw(BaseModel):
+class SnowGlobePendingTurn(BaseModel):
+    """Выданный номер, ожидающий второго этапа. Приза здесь ещё нет."""
+
+    id: str
+    number: int
+    opened_at: datetime
+
+    @field_validator("opened_at")
+    @classmethod
+    def _normalize_opened_at(cls, value: datetime) -> datetime:
+        return _as_utc(value)
+
+    @field_serializer("opened_at")
+    def _serialize_opened_at(self, value: datetime) -> str:
+        return _as_utc(value).isoformat().replace("+00:00", "Z")
+
+
+class SnowGlobeNumbersRead(BaseModel):
+    """Сколько номеров уже выдано и сколько осталось в диапазоне 1..N."""
+
+    n: int
+    issued: int
+    available: int
+
+
+class SnowGlobeHistoryEntry(BaseModel):
+    """Завершённый ход: выигравший номер и снимок приза."""
+
+    turn_id: str
     number: int
     prize: SnowGlobePrizeSnapshot
     drawn_at: datetime
@@ -65,19 +94,39 @@ class SnowGlobeStateRead(BaseModel):
     source: SnowGlobeSource
     fallback_to_mock: bool
     status: SnowGlobeStatus
-    draws_count: int
-    last_draw: SnowGlobeLastDraw | None
+    stage: SnowGlobeStage
+    pending_turn: SnowGlobePendingTurn | None
+    numbers: SnowGlobeNumbersRead
+    history: list[SnowGlobeHistoryEntry]
     prizes: list[SnowGlobePrizeRead]
 
 
-class SnowGlobeDrawResponse(BaseModel):
+class SnowGlobeTurnRead(BaseModel):
+    """Номер, выданный на первом этапе; приза в ответе нет."""
+
+    turn_id: str
+    number: int
+    opened_at: datetime
+    source: SnowGlobeSource
+
+    @field_validator("opened_at")
+    @classmethod
+    def _normalize_opened_at(cls, value: datetime) -> datetime:
+        return _as_utc(value)
+
+    @field_serializer("opened_at")
+    def _serialize_opened_at(self, value: datetime) -> str:
+        return _as_utc(value).isoformat().replace("+00:00", "Z")
+
+
+class SnowGlobeRevealResult(BaseModel):
+    """Результат успешного второго этапа."""
+
+    turn_id: str
     number: int
     prize: SnowGlobePrizeSnapshot
     drawn_at: datetime
-    requested_source: SnowGlobeSource
     source: SnowGlobeSource
-    fallback_to_mock: bool
-    status: SnowGlobeStatus
 
     @field_validator("drawn_at")
     @classmethod

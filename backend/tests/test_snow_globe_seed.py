@@ -87,12 +87,19 @@ def test_validate_accepts_optional_fields_and_empty_array() -> None:
     assert items[1].sort_order == 0
 
 
-def test_seed_writes_only_prod_and_does_not_touch_mock_or_draws(
+def test_seed_writes_only_prod_and_does_not_touch_mock_or_runtime_history(
     app: FastAPI,
     client: TestClient,
 ) -> None:
     mock_before = client.get("/api/v1/snow-globe").json()
-    client.post("/api/v1/snow-globe/draw", headers=DRAW_HEADERS)
+    turn_response = client.post("/api/v1/snow-globe/turns", headers=DRAW_HEADERS)
+    assert turn_response.status_code == 201
+    turn = turn_response.json()
+    reveal_response = client.post(
+        f"/api/v1/snow-globe/turns/{turn['turn_id']}/reveal",
+        headers=DRAW_HEADERS,
+    )
+    assert reveal_response.status_code == 201
     with app.state.session_factory() as session:
         draws_before = session.scalar(select(func.count()).select_from(SnowGlobeDraw))
         mock_rows_before = [
@@ -103,7 +110,7 @@ def test_seed_writes_only_prod_and_does_not_touch_mock_or_draws(
                 .order_by(SnowGlobePrize.id)
             )
         ]
-        assert draws_before == 1
+        assert draws_before == 0
 
     _seed(app, [_item("prod-a", 4), _item("prod-b", 2, sort_order=9)])
 
@@ -116,7 +123,7 @@ def test_seed_writes_only_prod_and_does_not_touch_mock_or_draws(
         assert [row.id for row in prod] == ["prod-a", "prod-b"]
         assert all(row.quantity_total == row.quantity_remaining for row in prod)
         assert prod[1].sort_order == 9
-        assert session.scalar(select(func.count()).select_from(SnowGlobeDraw)) == 1
+        assert session.scalar(select(func.count()).select_from(SnowGlobeDraw)) == 0
         mock_rows_after = [
             (row.id, row.quantity_remaining)
             for row in session.scalars(
@@ -126,7 +133,10 @@ def test_seed_writes_only_prod_and_does_not_touch_mock_or_draws(
             )
         ]
         assert mock_rows_after == mock_rows_before
-    assert mock_before["draws_count"] == 0
+    assert mock_before["history"] == []
+    state_after_seed = client.get("/api/v1/snow-globe").json()
+    assert len(state_after_seed["history"]) == 1
+    assert state_after_seed["history"][0]["turn_id"] == turn["turn_id"]
 
     prod_settings = _prod_settings(app.state.settings)
     with TestClient(create_app(prod_settings)) as prod_client:
@@ -135,7 +145,7 @@ def test_seed_writes_only_prod_and_does_not_touch_mock_or_draws(
         assert state["source"] == "prod"
         assert state["fallback_to_mock"] is False
         assert [prize["id"] for prize in state["prizes"]] == ["prod-a", "prod-b"]
-        assert state["draws_count"] == 0
+        assert state["history"] == []
 
 
 def test_seed_is_idempotent_and_preserves_issued_quantity(

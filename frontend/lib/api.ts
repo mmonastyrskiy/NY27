@@ -244,6 +244,7 @@ export function mediaUrl(item: Pick<MediaItem, "kind" | "filename">): string {
 
 export type SnowGlobeSource = "mock" | "prod";
 export type SnowGlobeStatus = "open" | "sold_out" | "not_ready";
+export type SnowGlobeStage = 1 | 2;
 
 /** Публичный приз лотереи с тиражом и текущим остатком. */
 export interface SnowGlobePrize {
@@ -255,7 +256,7 @@ export interface SnowGlobePrize {
   quantity_remaining: number;
 }
 
-/** Снимок приза в последнем ходе или в ответе draw. */
+/** Снимок приза в истории или в ответе второго этапа. */
 export interface SnowGlobePrizeSnapshot {
   id: string;
   emoji: string;
@@ -263,7 +264,20 @@ export interface SnowGlobePrizeSnapshot {
   description: string;
 }
 
-export interface SnowGlobeLastDraw {
+export interface SnowGlobePendingTurn {
+  id: string;
+  number: number;
+  opened_at: string;
+}
+
+export interface SnowGlobeNumbers {
+  n: number;
+  issued: number;
+  available: number;
+}
+
+export interface SnowGlobeHistoryEntry {
+  turn_id: string;
   number: number;
   prize: SnowGlobePrizeSnapshot;
   drawn_at: string;
@@ -274,19 +288,26 @@ export interface SnowGlobeState {
   source: SnowGlobeSource;
   fallback_to_mock: boolean;
   status: SnowGlobeStatus;
-  draws_count: number;
-  last_draw: SnowGlobeLastDraw | null;
+  stage: SnowGlobeStage;
+  pending_turn: SnowGlobePendingTurn | null;
+  numbers: SnowGlobeNumbers;
+  history: SnowGlobeHistoryEntry[];
   prizes: SnowGlobePrize[];
 }
 
-export interface SnowGlobeDrawResult {
+export interface SnowGlobeTurnResult {
+  turn_id: string;
+  number: number;
+  opened_at: string;
+  source: SnowGlobeSource;
+}
+
+export interface SnowGlobeRevealResult {
+  turn_id: string;
   number: number;
   prize: SnowGlobePrizeSnapshot;
   drawn_at: string;
-  requested_source: SnowGlobeSource;
   source: SnowGlobeSource;
-  fallback_to_mock: boolean;
-  status: SnowGlobeStatus;
 }
 
 export async function fetchSnowGlobeState(): Promise<SnowGlobeState> {
@@ -299,8 +320,8 @@ export async function fetchSnowGlobeState(): Promise<SnowGlobeState> {
   return (await response.json()) as SnowGlobeState;
 }
 
-export async function drawSnowGlobePrize(): Promise<SnowGlobeDrawResult> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/snow-globe/draw`, {
+export async function startSnowGlobeTurn(): Promise<SnowGlobeTurnResult> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/snow-globe/turns`, {
     method: "POST",
     headers: { "X-Snow-Globe-Draw": "1" },
     cache: "no-store",
@@ -308,5 +329,20 @@ export async function drawSnowGlobePrize(): Promise<SnowGlobeDrawResult> {
   if (!response.ok) {
     throw await toApiError(response);
   }
-  return (await response.json()) as SnowGlobeDrawResult;
+  return (await response.json()) as SnowGlobeTurnResult;
+}
+
+export async function revealSnowGlobePrize(turnId: string): Promise<SnowGlobeRevealResult> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/snow-globe/turns/${encodeURIComponent(turnId)}/reveal`,
+    {
+      method: "POST",
+      headers: { "X-Snow-Globe-Draw": "1" },
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as SnowGlobeRevealResult;
 }

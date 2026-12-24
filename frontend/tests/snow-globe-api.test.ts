@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, drawSnowGlobePrize, fetchSnowGlobeState } from "@/lib/api";
+import {
+  ApiError,
+  fetchSnowGlobeState,
+  revealSnowGlobePrize,
+  startSnowGlobeTurn,
+} from "@/lib/api";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -20,8 +25,10 @@ describe("API «Снежного шара»", () => {
       source: "mock",
       fallback_to_mock: false,
       status: "open",
-      draws_count: 0,
-      last_draw: null,
+      stage: 1,
+      pending_turn: null,
+      numbers: { n: 15, issued: 0, available: 15 },
+      history: [],
       prizes: [],
     };
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(payload));
@@ -33,27 +40,45 @@ describe("API «Снежного шара»", () => {
     });
   });
 
-  it("отправляет draw POST-запросом с обязательным заголовком и без тела", async () => {
+  it("первый этап отправляет POST /turns с обязательным заголовком и без тела", async () => {
     const result = {
-      number: 1,
-      prize: { id: "p1", emoji: "🎁", title: "Приз", description: "Описание" },
-      drawn_at: "2026-12-22T08:32:21Z",
-      requested_source: "mock",
+      turn_id: "turn-1",
+      number: 7,
+      opened_at: "2026-12-24T18:10:02Z",
       source: "mock",
-      fallback_to_mock: false,
-      status: "open",
     };
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result, 201));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(drawSnowGlobePrize()).resolves.toEqual(result);
+    await expect(startSnowGlobeTurn()).resolves.toEqual(result);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("http://localhost:8000/api/v1/snow-globe/draw");
+    expect(url).toBe("http://localhost:8000/api/v1/snow-globe/turns");
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "X-Snow-Globe-Draw": "1" });
     expect(init.body).toBeUndefined();
     expect(init.credentials).toBeUndefined();
+    expect(init.cache).toBe("no-store");
+  });
+
+  it("второй этап кодирует turn_id и отправляет POST /reveal", async () => {
+    const result = {
+      turn_id: "turn/1",
+      number: 7,
+      prize: { id: "p1", emoji: "🎁", title: "Приз", description: "Описание" },
+      drawn_at: "2026-12-24T18:10:07Z",
+      source: "mock",
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(result, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(revealSnowGlobePrize("turn/1")).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("http://localhost:8000/api/v1/snow-globe/turns/turn%2F1/reveal");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "X-Snow-Globe-Draw": "1" });
+    expect(init.body).toBeUndefined();
     expect(init.cache).toBe("no-store");
   });
 
@@ -65,7 +90,7 @@ describe("API «Снежного шара»", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const request = drawSnowGlobePrize();
+    const request = startSnowGlobeTurn();
     await expect(request).rejects.toBeInstanceOf(ApiError);
     await expect(request).rejects.toMatchObject({
       status: 409,
