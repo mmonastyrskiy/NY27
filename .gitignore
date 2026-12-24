@@ -33,6 +33,10 @@ backend/music/*
 # Аудиотреки третьего конкурса — часть контента репозитория (16 заданий).
 !backend/music/meee-lodiya/
 backend/music/meee-lodiya/*
+
+# Фоновая музыка «Снежного шара» — отдельная папка, не смешивается с конкурсом.
+!backend/music/snow-globe/
+!backend/music/snow-globe/**
 !backend/music/meee-lodiya/[1-9].mp3
 !backend/music/meee-lodiya/1[0-6].mp3
 

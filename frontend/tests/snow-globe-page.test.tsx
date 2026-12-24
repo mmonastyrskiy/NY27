@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
   fetchSnowGlobeState: vi.fn(),
+  fetchSnowGlobeMusic: vi.fn(),
   startSnowGlobeTurn: vi.fn(),
   revealSnowGlobePrize: vi.fn(),
 }));
@@ -16,7 +17,10 @@ import SnowGlobePage, { metadata } from "@/app/snow-globe/page";
 
 describe("Маршрут /snow-globe", () => {
   beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
     apiMocks.fetchSnowGlobeState.mockReset();
+    apiMocks.fetchSnowGlobeMusic.mockReset();
+    apiMocks.fetchSnowGlobeMusic.mockResolvedValue([]);
     apiMocks.fetchSnowGlobeState.mockResolvedValue({
       requested_source: "mock",
       source: "mock",

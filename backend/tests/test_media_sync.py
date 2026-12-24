@@ -165,6 +165,32 @@ def test_startup_scan_registers_nested_folders(app: FastAPI, settings: Settings)
         assert client.get("/api/v1/media/photo/contest1/absent.jpg").status_code == 404
 
 
+def test_snow_globe_background_music_is_separate_from_contest_tracks(
+    app: FastAPI,
+    settings: Settings,
+) -> None:
+    _write(settings.upload_music_dir / "snow-globe" / "02.mp3", MUSIC_BYTES)
+    _write(settings.upload_music_dir / "snow-globe" / "10.mp3", MUSIC_BYTES)
+    _write(settings.upload_music_dir / "meee-lodiya" / "1.mp3", MUSIC_BYTES)
+    _write(settings.upload_music_dir / "root.mp3", MUSIC_BYTES)
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/v1/media",
+            params={"kind": "music", "folder": "snow-globe"},
+        )
+
+        assert response.status_code == 200
+        assert {item["filename"] for item in response.json()} == {
+            "snow-globe/02.mp3",
+            "snow-globe/10.mp3",
+        }
+        file_response = client.get("/api/v1/media/music/snow-globe/02.mp3")
+        assert file_response.status_code == 200
+        assert file_response.content == MUSIC_BYTES
+        assert file_response.headers["content-type"] == "audio/mpeg"
+
+
 def test_startup_adds_folder_column_to_existing_database(settings: Settings) -> None:
     _write(settings.upload_video_dir / "old.mp4", VIDEO_BYTES)
     _write(settings.upload_video_dir / "contest1" / "new.mp4", VIDEO_BYTES)

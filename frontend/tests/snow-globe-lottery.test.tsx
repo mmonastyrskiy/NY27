@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CONFETTI_DURATION_MS,
   REVEAL_DIALOG_DELAY_MS,
+  REVEAL_POP_MS,
   SHAKE_TOTAL_MS,
   SnowGlobeLottery,
 } from "@/components/snow-globe-lottery";
@@ -39,6 +40,12 @@ vi.mock("@/lib/snow-globe-sound", () => ({
   ...soundMocks,
   SHAKE_DURATION_MS: 2800,
   SHAKE_KEYFRAMES: [0.12, 0.27, 0.42, 0.58, 0.74],
+}));
+
+vi.mock("@/components/snow-globe-music", () => ({
+  SnowGlobeMusicControl: ({ ducked }: { ducked: boolean }) => (
+    <div data-testid="snow-globe-music-mock" data-ducked={ducked ? "true" : "false"} />
+  ),
 }));
 
 const GAME: SnowGlobePrizeSnapshot = {
@@ -218,11 +225,17 @@ describe("Компонент «Снежный шар»", () => {
     ).toBeEnabled();
     expect(screen.getByText("Тапните по шару", { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
     expect(
       screen
         .getByRole("button", { name: "Встряхнуть снежный шар и получить номер" })
         .style.getPropertyValue("--sg-shake-duration"),
     ).toBe(`${SHAKE_DURATION_MS}ms`);
+    expect(
+      screen
+        .getByRole("button", { name: "Встряхнуть снежный шар и получить номер" })
+        .style.getPropertyValue("--sg-reveal-pop-duration"),
+    ).toBe(`${REVEAL_POP_MS}ms`);
     expect(apiMocks.startSnowGlobeTurn).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
   });
@@ -339,6 +352,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.getByText("Шар крутится… ищем номер")).toBeInTheDocument();
     expect(screen.queryByTestId("snow-globe-number")).not.toBeInTheDocument();
     expect(screen.getByText("Свободных номеров: 15 из 15")).toBeInTheDocument();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Встряхнуть шар — узнать номер" }));
     pressSpace();
@@ -359,6 +373,12 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Выигрышей пока нет.")).toBeInTheDocument();
     expect(soundMocks.playReveal).not.toHaveBeenCalled();
+    // После появления номера ещё идёт sg-reveal-pop; только после него музыка возвращается.
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
+    await advance(REVEAL_POP_MS - 1);
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
+    await advance(1);
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
   });
 
   it("Пробел проходит оба этапа, но одно нажатие не запускает второй", async () => {
@@ -376,6 +396,7 @@ describe("Компонент «Снежный шар»", () => {
     await flushPromises();
     expect(apiMocks.startSnowGlobeTurn).toHaveBeenCalledTimes(1);
     expect(apiMocks.revealSnowGlobePrize).not.toHaveBeenCalled();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
     await advance(SHAKE_TOTAL_MS);
     expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("7");
 
@@ -385,6 +406,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledWith("turn-1");
     expect(apiMocks.fetchSnowGlobeState).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("7");
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
 
     await advance(SHAKE_TOTAL_MS);
     expect(screen.getByTestId("snow-globe-gift")).toHaveTextContent("🎲");
@@ -407,6 +429,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledTimes(1);
     expect(screen.queryAllByTestId("snow-globe-history-entry")).toHaveLength(0);
     expect(screen.getByTestId("snow-globe-confetti")).toBeInTheDocument();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
 
     // Пока окно открыто, Пробел не запускает следующий ход.
     const eventFromDialog = new KeyboardEvent("keydown", {
@@ -430,8 +453,10 @@ describe("Компонент «Снежный шар»", () => {
     expect(window.localStorage.length).toBe(0);
     await advance(CONFETTI_DURATION_MS - REVEAL_DIALOG_DELAY_MS - 1);
     expect(screen.getByTestId("snow-globe-confetti")).toBeInTheDocument();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "true");
     await advance(1);
     expect(screen.queryByTestId("snow-globe-confetti")).not.toBeInTheDocument();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
   });
 
   it("закрепляет замедленные длительности обоих этапов", () => {
@@ -731,11 +756,13 @@ describe("Компонент «Снежный шар»", () => {
     apiMocks.revealSnowGlobePrize.mockResolvedValue(REVEAL);
     render(<SnowGlobeLottery />);
     await flushPromises();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
 
     pressSpace();
     await flushPromises();
     expect(soundMocks.playShake).not.toHaveBeenCalled();
     expect(screen.getByTestId("snow-globe-number")).toHaveTextContent("7");
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
 
     pressSpace();
     await flushPromises();
@@ -743,6 +770,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.getByTestId("snow-globe-gift")).toHaveTextContent("🎲");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.queryByTestId("snow-globe-confetti")).not.toBeInTheDocument();
+    expect(screen.getByTestId("snow-globe-music-mock")).toHaveAttribute("data-ducked", "false");
     expect(apiMocks.startSnowGlobeTurn).toHaveBeenCalledTimes(1);
     expect(apiMocks.revealSnowGlobePrize).toHaveBeenCalledTimes(1);
   });

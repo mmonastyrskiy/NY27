@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   fetchSnowGlobeState,
+  fetchSnowGlobeMusic,
   revealSnowGlobePrize,
   startSnowGlobeTurn,
 } from "@/lib/api";
@@ -111,5 +112,59 @@ describe("API «Снежного шара»", () => {
       code: "boom",
       message: "Сервер недоступен",
     });
+  });
+
+  it("загружает все страницы треков из snow-globe и сортирует по имени натурально", async () => {
+    const page = Array.from({ length: 200 }, (_, index) => ({
+      id: index + 1,
+      filename: `tracks/f${String(index).padStart(3, "0")}.mp3`,
+      folder: "snow-globe/tracks",
+      original_name: `f${index}.mp3`,
+      mime_type: "audio/mpeg",
+      size: 1,
+      kind: "music",
+      created_at: "2026-12-24T18:00:00Z",
+    }));
+    const lastPage = [
+      {
+        id: 301,
+        filename: "10.mp3",
+        folder: "snow-globe",
+        original_name: "10.mp3",
+        mime_type: "audio/mpeg",
+        size: 1,
+        kind: "music",
+        created_at: "2026-12-24T18:00:00Z",
+      },
+      {
+        id: 300,
+        filename: "2.mp3",
+        folder: "snow-globe",
+        original_name: "2.mp3",
+        mime_type: "audio/mpeg",
+        size: 1,
+        kind: "music",
+        created_at: "2026-12-24T18:00:00Z",
+      },
+    ];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(page))
+      .mockResolvedValueOnce(jsonResponse(lastPage));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchSnowGlobeMusic();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://localhost:8000/api/v1/media?kind=music&folder=snow-globe&limit=200&offset=0",
+    );
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "http://localhost:8000/api/v1/media?kind=music&folder=snow-globe&limit=200&offset=200",
+    );
+    expect(result).toHaveLength(202);
+    expect(result[0].filename).toBe("2.mp3");
+    expect(result[1].filename).toBe("10.mp3");
+    expect(result[2].filename).toBe("tracks/f000.mp3");
   });
 });

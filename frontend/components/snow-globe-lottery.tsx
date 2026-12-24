@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { SnowGlobeCanvas } from "@/components/snow-globe-canvas";
+import { SnowGlobeMusicControl } from "@/components/snow-globe-music";
 import { SnowGlobePrizeDialog } from "@/components/snow-globe-prize-dialog";
 import {
   fetchSnowGlobeState,
@@ -36,6 +37,8 @@ export const SHAKE_TOTAL_MS = 3200;
 /** Задержка от показа подарка в шаре до открытия модального окна. */
 export const REVEAL_DIALOG_DELAY_MS = 1200;
 export const CONFETTI_DURATION_MS = 2200;
+/** Длительность CSS-появления номера/приза (`sg-reveal-pop`). */
+export const REVEAL_POP_MS = 700;
 const CONFETTI_COUNT = 26;
 const SWIPE_THRESHOLD_PX = 24;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -43,6 +46,7 @@ const CONFETTI_COLORS = ["#f3cd85", "#7be3d4", "#f6a5b8", "#8bb7ff", "#ffffff"];
 const SPACE_KEYS = new Set([" ", "Spacebar"]);
 const GLOBE_STYLE = {
   "--sg-shake-duration": `${SHAKE_DURATION_MS}ms`,
+  "--sg-reveal-pop-duration": `${REVEAL_POP_MS}ms`,
 } as CSSProperties;
 
 type Phase = "idle" | "shaking" | "revealing" | "dialog";
@@ -210,6 +214,7 @@ export function SnowGlobeLottery() {
   const [dialogResult, setDialogResult] = useState<DialogResult | null>(null);
   const [hiddenHistoryTurnId, setHiddenHistoryTurnId] = useState<string | null>(null);
   const [confetti, setConfetti] = useState<ConfettiScene | null>(null);
+  const [revealAnimating, setRevealAnimating] = useState(false);
 
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
@@ -358,6 +363,10 @@ export function SnowGlobeLottery() {
         setShownPrize(prize);
         setVisibleNumber(null);
         setPhase("revealing");
+        if (!reducedMotion) {
+          setRevealAnimating(true);
+          schedule(() => setRevealAnimating(false), REVEAL_POP_MS);
+        }
         try {
           playReveal();
         } catch {
@@ -522,6 +531,10 @@ export function SnowGlobeLottery() {
             }
             setGlobeState((current) => (current ? applyTurnStarted(current, turn) : current));
             setVisibleNumber(turn.number);
+            if (!reducedMotion) {
+              setRevealAnimating(true);
+              schedule(() => setRevealAnimating(false), REVEAL_POP_MS);
+            }
             setPhase("idle");
             inFlightRef.current = false;
           };
@@ -731,6 +744,12 @@ export function SnowGlobeLottery() {
         : "Встряхнуть шар — узнать номер";
   const isShaking = phase === "shaking";
   const reducedMotionNow = prefersReducedMotion();
+  const musicDucked =
+    !reducedMotionNow &&
+    (phase === "shaking" ||
+      phase === "revealing" ||
+      revealAnimating ||
+      confetti !== null);
   const visibleHistory = globeState
     ? globeState.history.filter((entry) => entry.turn_id !== hiddenHistoryTurnId)
     : [];
@@ -757,6 +776,8 @@ export function SnowGlobeLottery() {
             выпадает только один раз до перезапуска лотереи.
           </p>
         </header>
+
+        <SnowGlobeMusicControl ducked={musicDucked} />
 
         {globeState?.fallback_to_mock ? (
           <p className="sg-lottery__fallback" role="status">

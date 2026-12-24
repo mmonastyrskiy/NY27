@@ -320,6 +320,35 @@ export async function fetchSnowGlobeState(): Promise<SnowGlobeState> {
   return (await response.json()) as SnowGlobeState;
 }
 
+/**
+ * Все аудиофайлы фоновой музыки снежного шара.
+ *
+ * Источник — только папка `backend/music/snow-globe`. Порядок стабильный:
+ * по имени файла с натуральной сортировкой номеров (`1`, `2`, `10`).
+ */
+export async function fetchSnowGlobeMusic(): Promise<MediaItem[]> {
+  const pageSize = 200;
+  const items: MediaItem[] = [];
+  let offset = 0;
+  for (;;) {
+    const page = await fetchMedia({
+      kind: "music",
+      folder: "snow-globe",
+      limit: pageSize,
+      offset,
+    });
+    items.push(...page);
+    if (page.length < pageSize) {
+      break;
+    }
+    offset += page.length;
+  }
+  const collator = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
+  return items.sort(
+    (left, right) => collator.compare(left.filename, right.filename) || left.id - right.id,
+  );
+}
+
 export async function startSnowGlobeTurn(): Promise<SnowGlobeTurnResult> {
   const response = await fetch(`${getApiBaseUrl()}/api/v1/snow-globe/turns`, {
     method: "POST",
