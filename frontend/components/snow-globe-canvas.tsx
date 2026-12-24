@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 
 import {
-  GLOBE_SNOWFLAKE_COUNT,
+  GLOBE_SNOWFLAKE_ACTIVE_COUNT,
   advanceSnowGlobeSnowflakes,
   createSnowGlobeSnowflakes,
+  getSnowGlobeSnowflakeCount,
   type SnowGlobeSnowflake,
 } from "@/lib/snow-globe-snowflakes";
 import { REDUCED_MOTION_QUERY } from "@/lib/snowflakes";
@@ -19,9 +20,11 @@ function drawSnow(
   flakes: readonly SnowGlobeSnowflake[],
   width: number,
   height: number,
+  visibleCount: number,
 ): void {
   context.clearRect(0, 0, width, height);
-  for (const flake of flakes) {
+  for (let index = 0; index < Math.min(visibleCount, flakes.length); index += 1) {
+    const flake = flakes[index];
     const twinkle = 0.75 + 0.25 * Math.sin(flake.phase * 2.1);
     context.globalAlpha = Math.max(0, Math.min(1, flake.opacity * twinkle));
     context.fillStyle = SNOWFLAKE_COLOR;
@@ -34,8 +37,9 @@ function drawSnow(
 
 /**
  * Декоративный canvas-снег внутри шара: вихрь по эллиптическим орбитам с тремя
- * слоями глубины. Во время анимации покачивания вихрь усиливается. При
- * reduced motion рисует статичный кадр, в скрытой вкладке останавливает RAF.
+ * слоями глубины. В покое видны 30 снежинок, во время анимации покачивания —
+ * 60 и с усиленным вихрем. При reduced motion рисует статичный кадр, в
+ * скрытой вкладке останавливает RAF.
  */
 export interface SnowGlobeCanvasProps {
   /** Идёт ли сейчас именно CSS-анимация покачивания шара. */
@@ -70,7 +74,14 @@ export function SnowGlobeCanvas({ shaking = false }: SnowGlobeCanvasProps) {
 
     const draw = () => {
       if (width > 0 && height > 0) {
-        drawSnow(context, flakes, width, height);
+        const shakingNow = shakingRef.current && !prefersReducedMotion();
+        drawSnow(
+          context,
+          flakes,
+          width,
+          height,
+          getSnowGlobeSnowflakeCount(shakingNow),
+        );
       }
     };
 
@@ -116,7 +127,7 @@ export function SnowGlobeCanvas({ shaking = false }: SnowGlobeCanvasProps) {
       if (typeof context.setTransform === "function") {
         context.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      flakes = createSnowGlobeSnowflakes(GLOBE_SNOWFLAKE_COUNT, width, height);
+      flakes = createSnowGlobeSnowflakes(GLOBE_SNOWFLAKE_ACTIVE_COUNT, width, height);
       draw();
     };
 

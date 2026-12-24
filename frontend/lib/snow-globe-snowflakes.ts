@@ -1,7 +1,9 @@
 import { MAX_FRAME_DELTA_SECONDS, type RandomSource } from "@/lib/snowflakes";
 
-/** Количество декоративных снежинок внутри шара. */
-export const GLOBE_SNOWFLAKE_COUNT = 60;
+/** Обычное количество снежинок внутри шара. */
+export const GLOBE_SNOWFLAKE_CALM_COUNT = 30;
+/** Количество снежинок во время анимации покачивания. */
+export const GLOBE_SNOWFLAKE_ACTIVE_COUNT = 60;
 /** Три слоя глубины: дальний, средний и ближний. */
 export const GLOBE_SNOWFLAKE_LAYERS = 3;
 /** Во сколько раз сильнее закручивает вихрь во время анимации покачивания. */
@@ -23,8 +25,8 @@ interface LayerSettings {
 /** Индексы массива — слой: 0 дальний, 1 средний, 2 ближний. */
 const LAYERS: readonly LayerSettings[] = [
   {
-    radiusMin: 0.9,
-    radiusMax: 1.5,
+    radiusMin: 1.25,
+    radiusMax: 1.85,
     opacityMin: 0.28,
     opacityMax: 0.48,
     orbitMin: 0.18,
@@ -35,8 +37,8 @@ const LAYERS: readonly LayerSettings[] = [
     descentMax: 0.03,
   },
   {
-    radiusMin: 1.3,
-    radiusMax: 2.0,
+    radiusMin: 1.8,
+    radiusMax: 2.65,
     opacityMin: 0.4,
     opacityMax: 0.64,
     orbitMin: 0.28,
@@ -47,8 +49,8 @@ const LAYERS: readonly LayerSettings[] = [
     descentMax: 0.04,
   },
   {
-    radiusMin: 1.8,
-    radiusMax: 2.7,
+    radiusMin: 2.5,
+    radiusMax: 3.6,
     opacityMin: 0.55,
     opacityMax: 0.84,
     orbitMin: 0.4,
@@ -77,6 +79,11 @@ export interface SnowGlobeSnowflake {
   descent: number;
   /** Положение центра орбиты по вертикали: 0 — верх, 1 — низ. */
   verticalProgress: number;
+}
+
+/** Видимое количество: в покое прежние 30, на время shake — 60. */
+export function getSnowGlobeSnowflakeCount(shaking: boolean): number {
+  return shaking ? GLOBE_SNOWFLAKE_ACTIVE_COUNT : GLOBE_SNOWFLAKE_CALM_COUNT;
 }
 
 function between(random: RandomSource, minimum: number, maximum: number): number {

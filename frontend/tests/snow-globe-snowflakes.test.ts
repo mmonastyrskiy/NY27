@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  GLOBE_SNOWFLAKE_COUNT,
+  GLOBE_SNOWFLAKE_ACTIVE_COUNT,
+  GLOBE_SNOWFLAKE_CALM_COUNT,
   GLOBE_SNOWFLAKE_LAYERS,
   GLOBE_SNOWFLAKE_SWIRL_BOOST,
   advanceSnowGlobeSnowflakes,
   createSnowGlobeSnowflakes,
+  getSnowGlobeSnowflakeCount,
   type SnowGlobeSnowflake,
 } from "@/lib/snow-globe-snowflakes";
 
@@ -22,16 +24,27 @@ function radiusFromCenter(flake: SnowGlobeSnowflake, width: number, height: numb
 }
 
 describe("Снежинки внутри снежного шара", () => {
-  it("их ровно 60 и они равномерно распределены по трём слоям глубины", () => {
-    expect(GLOBE_SNOWFLAKE_COUNT).toBe(60);
+  it("в покое их 30, во время покачивания 60, поровну по трём слоям", () => {
+    expect(GLOBE_SNOWFLAKE_CALM_COUNT).toBe(30);
+    expect(GLOBE_SNOWFLAKE_ACTIVE_COUNT).toBe(60);
     expect(GLOBE_SNOWFLAKE_LAYERS).toBe(3);
+    expect(getSnowGlobeSnowflakeCount(false)).toBe(30);
+    expect(getSnowGlobeSnowflakeCount(true)).toBe(60);
 
-    const flakes = createSnowGlobeSnowflakes(60, 340, 340, seededRandom(13));
+    const flakes = createSnowGlobeSnowflakes(
+      GLOBE_SNOWFLAKE_ACTIVE_COUNT,
+      340,
+      340,
+      seededRandom(13),
+    );
 
     expect(flakes).toHaveLength(60);
     expect(flakes.filter((flake) => flake.depth === 0)).toHaveLength(20);
     expect(flakes.filter((flake) => flake.depth === 1)).toHaveLength(20);
     expect(flakes.filter((flake) => flake.depth === 2)).toHaveLength(20);
+    expect(flakes.slice(0, 30).filter((flake) => flake.depth === 0)).toHaveLength(10);
+    expect(flakes.slice(0, 30).filter((flake) => flake.depth === 1)).toHaveLength(10);
+    expect(flakes.slice(0, 30).filter((flake) => flake.depth === 2)).toHaveLength(10);
     for (const flake of flakes) {
       expect(flake.radius).toBeGreaterThan(0);
       expect(flake.opacity).toBeGreaterThanOrEqual(0.28);
@@ -39,6 +52,21 @@ describe("Снежинки внутри снежного шара", () => {
       expect(flake.orbit).toBeGreaterThanOrEqual(0.18);
       expect(flake.orbit).toBeLessThanOrEqual(0.75);
     }
+  });
+
+  it("сделаны крупнее: радиусы растут от дальнего слоя к ближнему", () => {
+    const flakes = createSnowGlobeSnowflakes(60, 340, 340, seededRandom(17));
+    const far = flakes.filter((flake) => flake.depth === 0);
+    const middle = flakes.filter((flake) => flake.depth === 1);
+    const near = flakes.filter((flake) => flake.depth === 2);
+
+    expect(Math.min(...near.map((flake) => flake.radius))).toBeGreaterThanOrEqual(2.5);
+    expect(Math.max(...near.map((flake) => flake.radius))).toBeLessThanOrEqual(3.6);
+    expect(Math.min(...middle.map((flake) => flake.radius))).toBeGreaterThanOrEqual(1.8);
+    expect(Math.min(...far.map((flake) => flake.radius))).toBeGreaterThanOrEqual(1.25);
+    expect(Math.min(...near.map((flake) => flake.radius))).toBeGreaterThan(
+      Math.min(...far.map((flake) => flake.radius)),
+    );
   });
 
   it("начинают движение внутри круглой области шара", () => {
