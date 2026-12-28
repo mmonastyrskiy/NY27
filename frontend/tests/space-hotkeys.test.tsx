@@ -140,7 +140,7 @@ describe("Пробел в музыкальном слайд-шоу", () => {
     const user = userEvent.setup();
     render(<MusicContest questions={makeMusicQuestions(1)} slideshow />);
     const fragment = screen.getByRole("button", {
-      name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+      name: "Воспроизвести фрагмент 15с из „Мелодия №1“",
     });
 
     await user.click(fragment);
@@ -154,7 +154,7 @@ describe("Пробел в музыкальном слайд-шоу", () => {
 
     fireEvent.pause(currentAudio());
     expect(fragment).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByText("Играет фрагмент 3с")).not.toBeInTheDocument();
+    expect(screen.queryByText("Играет фрагмент 15с")).not.toBeInTheDocument();
 
     pressSpace();
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);

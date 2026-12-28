@@ -476,4 +476,49 @@ describe("MusicPlayer: обратные фрагменты и автозапус
       ),
     ).toBe(true);
   });
+
+  it("показывает в одном плеере 15с вперёд и 15с наоборот и переключает направление", async () => {
+    const env = setupReverseEnvironment();
+    captureAnimationFrames();
+    const user = userEvent.setup();
+    const { container } = render(
+      <MusicPlayer
+        src={SRC}
+        title={TITLE}
+        fragmentDurations={[
+          { seconds: 15, reverse: false },
+          { seconds: 15, reverse: true },
+        ]}
+      />,
+    );
+
+    const group = screen.getByRole("group", { name: "Прослушать фрагмент" });
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["15с", "15с наоборот"]);
+
+    const forward = within(group).getByRole("button", {
+      name: `Воспроизвести фрагмент 15с из „${TITLE}“`,
+    });
+    const reverse = within(group).getByRole("button", {
+      name: `Воспроизвести фрагмент 15с наоборот из „${TITLE}“`,
+    });
+
+    await user.click(reverse);
+    await waitFor(() => expect(env.sources).toHaveLength(1));
+    expect(reverse).toHaveAttribute("aria-pressed", "true");
+    expect(forward).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Играет фрагмент 15с наоборот")).toBeInTheDocument();
+    expect(env.sources[0].buffer?.duration).toBe(15);
+
+    await user.click(forward);
+    expect(env.sources[0].stop).toHaveBeenCalled();
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(forward).toHaveAttribute("aria-pressed", "true");
+    expect(reverse).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Играет фрагмент 15с")).toBeInTheDocument();
+    expect(getAudio(container).currentTime).toBe(0);
+  });
 });

@@ -58,19 +58,27 @@ function createAudioContext(): AudioContext | null {
   }
 }
 
+export interface MusicFragmentOption {
+  seconds: number;
+  reverse?: boolean;
+}
+
+export type MusicFragmentDuration = number | MusicFragmentOption;
+
 export interface MusicPlayerProps {
   src: string;
   title: string;
   className?: string;
   onError?: (message: string) => void;
   /**
-   * Длительности первых фрагментов трека в секундах. Если не передан или
+   * Фрагменты трека: число — первые N секунд вперёд, объект — с явным
+   * направлением (`reverse: true` — с конца к началу). Если не передан или
    * пуст, кнопок фрагментов нет — поведение плеера остаётся прежним.
    */
-  fragmentDurations?: readonly number[];
+  fragmentDurations?: readonly MusicFragmentDuration[];
   /**
-   * Нераскрытая песня в режиме обратного направления: кнопки фрагментов
-   * играют первые N секунд трека наоборот. Без этого пропа фрагменты прямые.
+   * Направление для числовых элементов `fragmentDurations`: true — играть
+   * первые N секунд наоборот. Объекты с `reverse` задают направление сами.
    */
   reverseFragments?: boolean;
   /**
@@ -642,7 +650,11 @@ export function MusicPlayer({
   const progress = safeDuration > 0 ? (safeCurrentTime / safeDuration) * 100 : 0;
   const seekStyle = { "--seek-progress": `${progress}%` } as CSSProperties;
   const rootClassName = className ? `music-player ${className}` : "music-player";
-  const fragments = fragmentDurations ?? [];
+  const fragments = (fragmentDurations ?? []).map((fragment) =>
+    typeof fragment === "number"
+      ? { seconds: fragment, reverse: reverseFragments }
+      : { seconds: fragment.seconds, reverse: fragment.reverse ?? false },
+  );
   const isReverseFragmentActive = fragmentKind === "reverse";
 
   return (
@@ -699,25 +711,27 @@ export function MusicPlayer({
             role="group"
             aria-label="Прослушать фрагмент"
           >
-            {fragments.map((seconds) => {
-              const isActive = activeFragment === seconds;
-              const label = reverseFragments
+            {fragments.map(({ seconds, reverse }) => {
+              const isActive =
+                activeFragment === seconds &&
+                (fragmentKind === "reverse") === reverse;
+              const label = reverse
                 ? `Воспроизвести фрагмент ${seconds}с наоборот из „${title}“`
                 : `Воспроизвести фрагмент ${seconds}с из „${title}“`;
               return (
                 <button
-                  key={seconds}
+                  key={`${seconds}-${reverse ? "reverse" : "forward"}`}
                   type="button"
                   className="music-player__fragment"
                   aria-pressed={isActive}
                   aria-label={label}
                   onClick={() =>
-                    reverseFragments
+                    reverse
                       ? playReverseFragment(seconds)
                       : playFragment(seconds)
                   }
                 >
-                  {seconds}с
+                  {seconds}с{reverse ? " наоборот" : ""}
                 </button>
               );
             })}

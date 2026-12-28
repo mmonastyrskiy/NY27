@@ -4,7 +4,7 @@ import { type ReactNode, useId } from "react";
 
 import { MusicNoteIcon, SnowflakeIcon } from "@/components/icons";
 import { MediaDate } from "@/components/media-date";
-import { MusicPlayer } from "@/components/music-player";
+import { MusicPlayer, type MusicFragmentDuration } from "@/components/music-player";
 import { mediaUrl, type MediaItem } from "@/lib/api";
 import { formatFileSize } from "@/lib/format";
 
@@ -15,7 +15,7 @@ export interface MusicCardProps {
   caption?: ReactNode;
   showMeta?: boolean;
   className?: string;
-  fragmentDurations?: readonly number[];
+  fragmentDurations?: readonly MusicFragmentDuration[];
   /** Обратные фрагменты этой (ещё не раскрытой) песни. */
   reverseFragments?: boolean;
   /** Счётчик события «песня раскрыта»: смена запускает обычный трек с начала. */

@@ -11,13 +11,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/slide-mode-server", () => ({ isSlideModeEnabled: vi.fn() }));
-vi.mock("@/lib/reverse-songs-server", () => ({ isReverseSongsEnabled: vi.fn() }));
 
 import EmojiContestPage from "@/app/contests/emoji/page";
 import MusicContestPage from "@/app/contests/music/page";
 import TiCozelContestPage from "@/app/contests/ti-cozel/page";
 import { fetchContestQuestions, revealContestAnswer } from "@/lib/api";
-import { isReverseSongsEnabled } from "@/lib/reverse-songs-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 import {
@@ -58,7 +56,6 @@ describe("Передача REVEAL_WITHOUT_CONFIRM на страницы конк
       answer: `Канон ${questionId}`,
     }));
     vi.mocked(isSlideModeEnabled).mockReturnValue(false);
-    vi.mocked(isReverseSongsEnabled).mockReturnValue(false);
     vi.stubEnv("RANDOM_ORDER", "0");
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   });

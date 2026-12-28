@@ -18,7 +18,12 @@ import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
 
 const CONTEST_SLUG = "music";
-const FRAGMENT_DURATIONS = [3, 7, 15] as const;
+// В карточке всегда доступны два варианта: 15 секунд вперёд и 15 секунд
+// наоборот. Cookie и переменные окружения направление не переключают.
+const FRAGMENT_OPTIONS = [
+  { seconds: 15, reverse: false },
+  { seconds: 15, reverse: true },
+];
 const RESET_CONFIRM_MESSAGE =
   "Сбросить прогресс конкурса? Все отгаданные названия песен будут скрыты.";
 
@@ -26,15 +31,12 @@ interface MusicContestProps {
   questions: ContestQuestion[];
   slideshow?: boolean;
   skipRevealConfirm?: boolean;
-  /** Обратное направление фрагментов нераскрытых песен (cookie `reverse-songs=1`). */
-  reverseSongs?: boolean;
 }
 
 interface MusicContestContentProps {
   questions: MusicContestQuestion[];
   slideshow: boolean;
   skipRevealConfirm: boolean;
-  reverseSongs: boolean;
 }
 
 /**
@@ -45,7 +47,6 @@ export function MusicContest({
   questions,
   slideshow = false,
   skipRevealConfirm = false,
-  reverseSongs = false,
 }: MusicContestProps) {
   const musicQuestions = useMemo(
     () => questions.filter(isMusicContestQuestion),
@@ -61,7 +62,6 @@ export function MusicContest({
       questions={musicQuestions}
       slideshow={slideshow}
       skipRevealConfirm={skipRevealConfirm}
-      reverseSongs={reverseSongs}
     />
   );
 }
@@ -70,7 +70,6 @@ function MusicContestContent({
   questions,
   slideshow,
   skipRevealConfirm,
-  reverseSongs,
 }: MusicContestContentProps) {
   const taskListRef = useRef<HTMLUListElement>(null);
   const visibleTaskRef = useRef<HTMLLIElement>(null);
@@ -129,10 +128,6 @@ function MusicContestContent({
   }, []);
 
   useEffect(() => {
-    if (!reverseSongs) {
-      revealedIdsRef.current = null;
-      return;
-    }
     // Ждём чтения localStorage: уже отгаданные при загрузке песни не должны
     // получить автозапуск.
     if (!hydrated) {
@@ -160,7 +155,7 @@ function MusicContestContent({
       }
       return next;
     });
-  }, [hydrated, questions, reverseSongs, revealed, solved]);
+  }, [hydrated, questions, revealed, solved]);
 
   // Старый прогресс хранит только название. Для уже решённых вопросов без
   // исполнителя один раз берём его из существующего stateless reveal.
@@ -273,7 +268,6 @@ function MusicContestContent({
           const isSolved = Boolean(solved[question.id]);
           const revealedAnswer = isSolved ? undefined : revealed[question.id];
           const isRevealed = revealedAnswer !== undefined;
-          const isHidden = !isSolved && !isRevealed;
           const isPending = Boolean(pending[question.id]);
           const isRevealPending = Boolean(revealPending[question.id]);
           const itemFeedback = feedback[question.id];
@@ -309,12 +303,9 @@ function MusicContestContent({
                     eyebrow="Угадайте песню"
                     showMeta={false}
                     className="music-task__music"
-                    fragmentDurations={FRAGMENT_DURATIONS}
+                    fragmentDurations={FRAGMENT_OPTIONS}
                     spaceShortcut={slideshow}
-                    reverseFragments={reverseSongs && isHidden}
-                    normalPlaybackToken={
-                      reverseSongs ? (normalPlaybackTokens[question.id] ?? 0) : 0
-                    }
+                    normalPlaybackToken={normalPlaybackTokens[question.id] ?? 0}
                   />
                 </div>
 
