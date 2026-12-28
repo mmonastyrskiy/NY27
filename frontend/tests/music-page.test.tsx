@@ -7,6 +7,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, fetchContestQuestions: vi.fn() };
 });
 vi.mock("@/lib/slide-mode-server", () => ({ isSlideModeEnabled: vi.fn() }));
+vi.mock("@/lib/reverse-songs-server", () => ({ isReverseSongsEnabled: vi.fn() }));
 
 import MusicContestPage, { metadata } from "@/app/contests/music/page";
 import {
@@ -15,6 +16,7 @@ import {
   mediaUrl,
   type ContestQuestion,
 } from "@/lib/api";
+import { isReverseSongsEnabled } from "@/lib/reverse-songs-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 import { makeContestQuestions, makeEmojiQuestions, makeMusicQuestions } from "./contest-fixtures";
@@ -23,6 +25,7 @@ describe("Страница музыкального конкурса", () => {
   beforeEach(() => {
     vi.mocked(fetchContestQuestions).mockReset();
     vi.mocked(isSlideModeEnabled).mockReturnValue(false);
+    vi.mocked(isReverseSongsEnabled).mockReturnValue(false);
     vi.stubEnv("RANDOM_ORDER", "0");
   });
 
@@ -183,6 +186,24 @@ describe("Страница музыкального конкурса", () => {
     expect(screen.getByText("Угадать песню по мелодии")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("при cookie reverse-songs=1 передаёт обратное направление фрагментов", async () => {
+    vi.mocked(isReverseSongsEnabled).mockReturnValue(true);
+    vi.mocked(fetchContestQuestions).mockResolvedValue(makeMusicQuestions(2));
+
+    render(await MusicContestPage());
+
+    expect(
+      screen.getByRole("button", {
+        name: "Воспроизвести фрагмент 3с наоборот из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it("не активируется на данных image- и emoji-форматов", async () => {

@@ -609,4 +609,155 @@ describe("Клиентская часть музыкального конкур�
     }
     expect(screen.queryByText(/^Играет фрагмент/)).not.toBeInTheDocument();
   });
+
+  it("при обратном направлении после верного ответа автозапускает обычный трек с начала", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.mocked(submitContestAnswer).mockResolvedValueOnce({
+      question_id: "q01",
+      correct: true,
+      answer: "Тестовая песня",
+    });
+    render(<MusicContest questions={questions.slice(0, 2)} reverseSongs />);
+
+    const card = taskCard(1);
+    expect(
+      within(card).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с наоборот из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+
+    await user.type(inputFor(1), "тестовая песня");
+    await user.click(within(card).getByRole("button", { name: "Проверить" }));
+
+    expect(await within(card).findByText("Отгадано")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    });
+    const audio = card.querySelector("audio") as HTMLAudioElement;
+    expect(audio.currentTime).toBe(0);
+    expect(
+      within(card).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).queryByRole("button", {
+        name: "Воспроизвести фрагмент 3с наоборот из „Мелодия №1“",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(taskCard(2)).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с наоборот из „Мелодия №2“",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.play(audio);
+    expect(
+      within(card).getByRole("button", { name: "Пауза „Мелодия №1“" }),
+    ).toBeInTheDocument();
+  });
+
+  it("при обратном направлении успешное раскрытие ответа автозапускает обычный трек", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.mocked(revealContestAnswer).mockResolvedValueOnce({
+      question_id: "q01",
+      answer: "Раскрытая песня",
+    });
+    render(
+      <MusicContest questions={questions.slice(0, 2)} reverseSongs skipRevealConfirm />,
+    );
+
+    const card = taskCard(1);
+    await user.click(
+      within(card).getByRole("button", { name: "Показать ответ к заданию №1" }),
+    );
+
+    expect(await within(card).findByText(/Ответ раскрыт/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      within(card).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("не автозапускает уже отгаданную при загрузке песню и возвращает реверс после сброса", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    window.localStorage.setItem(
+      PROGRESS_KEY,
+      JSON.stringify({ version: 1, solved: { q01: "Сохранённая песня" } }),
+    );
+    render(<MusicContest questions={questions.slice(0, 2)} reverseSongs />);
+
+    expect(await screen.findByText("Отгадано 1 из 2")).toBeInTheDocument();
+    expect(
+      within(taskCard(1)).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Сбросить прогресс" }));
+
+    expect(screen.getByText("Отгадано 0 из 2")).toBeInTheDocument();
+    expect(
+      within(taskCard(1)).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с наоборот из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it("неверный ответ при обратном направлении не запускает трек", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.mocked(submitContestAnswer).mockResolvedValueOnce({
+      question_id: "q01",
+      correct: false,
+    });
+    render(<MusicContest questions={questions.slice(0, 2)} reverseSongs />);
+
+    await user.type(inputFor(1), "неверно");
+    await user.click(
+      within(taskCard(1)).getByRole("button", { name: "Проверить" }),
+    );
+
+    expect(await screen.findByText("Пока неверно. Попробуйте ещё раз")).toBeInTheDocument();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(
+      within(taskCard(1)).getByRole("button", {
+        name: "Воспроизвести фрагмент 3с наоборот из „Мелодия №1“",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("без обратного направления после ответа автозапуска нет", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.mocked(submitContestAnswer).mockResolvedValueOnce({
+      question_id: "q01",
+      correct: true,
+      answer: "Тестовая песня",
+    });
+    render(<MusicContest questions={questions.slice(0, 2)} />);
+
+    await user.type(inputFor(1), "тестовая песня");
+    await user.click(
+      within(taskCard(1)).getByRole("button", { name: "Проверить" }),
+    );
+
+    expect(await within(taskCard(1)).findByText("Отгадано")).toBeInTheDocument();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
 });

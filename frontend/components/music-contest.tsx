@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
 import { ContestRevealControl } from "@/components/contest-reveal-controls";
@@ -26,12 +26,15 @@ interface MusicContestProps {
   questions: ContestQuestion[];
   slideshow?: boolean;
   skipRevealConfirm?: boolean;
+  /** Обратное направление фрагментов нераскрытых песен (cookie `reverse-songs=1`). */
+  reverseSongs?: boolean;
 }
 
 interface MusicContestContentProps {
   questions: MusicContestQuestion[];
   slideshow: boolean;
   skipRevealConfirm: boolean;
+  reverseSongs: boolean;
 }
 
 /**
@@ -42,6 +45,7 @@ export function MusicContest({
   questions,
   slideshow = false,
   skipRevealConfirm = false,
+  reverseSongs = false,
 }: MusicContestProps) {
   const musicQuestions = useMemo(
     () => questions.filter(isMusicContestQuestion),
@@ -57,6 +61,7 @@ export function MusicContest({
       questions={musicQuestions}
       slideshow={slideshow}
       skipRevealConfirm={skipRevealConfirm}
+      reverseSongs={reverseSongs}
     />
   );
 }
@@ -65,6 +70,7 @@ function MusicContestContent({
   questions,
   slideshow,
   skipRevealConfirm,
+  reverseSongs,
 }: MusicContestContentProps) {
   const taskListRef = useRef<HTMLUListElement>(null);
   const visibleTaskRef = useRef<HTMLLIElement>(null);
@@ -72,6 +78,7 @@ function MusicContestContent({
   const artistEnrichmentAttemptedRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
   const {
+    hydrated,
     solved,
     solvedArtists,
     values,
@@ -104,6 +111,11 @@ function MusicContestContent({
   });
   const solvedRef = useRef(solved);
   solvedRef.current = solved;
+  // Одноразовый сигнал «песня только что раскрылась» для автозапуска её
+  // обычного полного трека. Храним счётчик по id: он увеличивается только
+  // при переходе «нераскрыта → раскрыта» после успешной проверки/раскрытия.
+  const [normalPlaybackTokens, setNormalPlaybackTokens] = useState<Record<string, number>>({});
+  const revealedIdsRef = useRef<Set<string> | null>(null);
   const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
     questions,
     slideshow,
@@ -115,6 +127,40 @@ function MusicContestContent({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!reverseSongs) {
+      revealedIdsRef.current = null;
+      return;
+    }
+    // Ждём чтения localStorage: уже отгаданные при загрузке песни не должны
+    // получить автозапуск.
+    if (!hydrated) {
+      return;
+    }
+    const visibleIds = new Set<string>();
+    for (const question of questions) {
+      if (solved[question.id] || revealed[question.id] !== undefined) {
+        visibleIds.add(question.id);
+      }
+    }
+    const previous = revealedIdsRef.current;
+    revealedIdsRef.current = visibleIds;
+    if (previous === null) {
+      return;
+    }
+    const newlyRevealed = Array.from(visibleIds).filter((id) => !previous.has(id));
+    if (newlyRevealed.length === 0) {
+      return;
+    }
+    setNormalPlaybackTokens((current) => {
+      const next = { ...current };
+      for (const questionId of newlyRevealed) {
+        next[questionId] = (next[questionId] ?? 0) + 1;
+      }
+      return next;
+    });
+  }, [hydrated, questions, reverseSongs, revealed, solved]);
 
   // Старый прогресс хранит только название. Для уже решённых вопросов без
   // исполнителя один раз берём его из существующего stateless reveal.
@@ -227,6 +273,7 @@ function MusicContestContent({
           const isSolved = Boolean(solved[question.id]);
           const revealedAnswer = isSolved ? undefined : revealed[question.id];
           const isRevealed = revealedAnswer !== undefined;
+          const isHidden = !isSolved && !isRevealed;
           const isPending = Boolean(pending[question.id]);
           const isRevealPending = Boolean(revealPending[question.id]);
           const itemFeedback = feedback[question.id];
@@ -264,6 +311,10 @@ function MusicContestContent({
                     className="music-task__music"
                     fragmentDurations={FRAGMENT_DURATIONS}
                     spaceShortcut={slideshow}
+                    reverseFragments={reverseSongs && isHidden}
+                    normalPlaybackToken={
+                      reverseSongs ? (normalPlaybackTokens[question.id] ?? 0) : 0
+                    }
                   />
                 </div>
 

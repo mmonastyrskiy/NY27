@@ -12,6 +12,7 @@ import { songsCountLabel } from "@/lib/contest-text";
 import { orderQuestionsForSlideshow } from "@/lib/random-order";
 import { isRandomOrderEnabled } from "@/lib/random-order-server";
 import { isRevealWithoutConfirmEnabled } from "@/lib/reveal-confirm-server";
+import { isReverseSongsEnabled } from "@/lib/reverse-songs-server";
 import { isSlideModeEnabled } from "@/lib/slide-mode-server";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ const CONTEST_SUBTITLE = "Угадать песню по мелодии";
 export default async function MusicContestPage() {
   const slideshow = isSlideModeEnabled();
   const revealWithoutConfirm = isRevealWithoutConfirmEnabled();
+  const reverseSongs = isReverseSongsEnabled();
   let questions: ContestQuestion[] | null = null;
   let notReady = false;
   let loadError: string | null = null;
@@ -99,6 +101,7 @@ export default async function MusicContestPage() {
           questions={orderedMusicQuestions}
           slideshow={slideshow}
           skipRevealConfirm={revealWithoutConfirm}
+          reverseSongs={reverseSongs}
         />
       ) : null}
     </div>
