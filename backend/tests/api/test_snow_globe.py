@@ -20,24 +20,38 @@ from app.services import snow_globe_service
 DRAW_HEADERS = {"X-Snow-Globe-Draw": "1"}
 
 MOCK_ORDER = [
-    "game",
-    "plaid",
-    "headphones",
-    "sweets",
-    "candles",
-    "socks",
-    "scarf",
-    "ornament",
+    "white-branch",
+    "fir-branch",
+    "party-cracker",
+    "glitter-gel",
+    "holiday-sprinkles",
+    "pizza-stickers",
+    "wooden-train",
+    "ornament-set",
+    "sheep-white",
+    "sheep-orange",
+    "sheep-red",
+    "toys-tube",
+    "bauble-turquoise",
+    "bauble-purple",
+    "notebook",
 ]
 MOCK_QUANTITIES = {
-    "game": 1,
-    "plaid": 2,
-    "headphones": 2,
-    "sweets": 4,
-    "candles": 5,
-    "socks": 3,
-    "scarf": 2,
-    "ornament": 6,
+    "white-branch": 1,
+    "fir-branch": 1,
+    "party-cracker": 1,
+    "glitter-gel": 1,
+    "holiday-sprinkles": 1,
+    "pizza-stickers": 1,
+    "wooden-train": 1,
+    "ornament-set": 1,
+    "sheep-white": 1,
+    "sheep-orange": 1,
+    "sheep-red": 1,
+    "toys-tube": 1,
+    "bauble-turquoise": 1,
+    "bauble-purple": 1,
+    "notebook": 1,
 }
 
 
@@ -121,7 +135,7 @@ def test_default_state_starts_at_stage_one_without_legacy_fields(client: TestCli
     assert [prize["quantity_remaining"] for prize in data["prizes"]] == [
         MOCK_QUANTITIES[identifier] for identifier in MOCK_ORDER
     ]
-    assert sum(prize["quantity_remaining"] for prize in data["prizes"]) == 25
+    assert sum(prize["quantity_remaining"] for prize in data["prizes"]) == 15
     for prize in data["prizes"]:
         assert set(prize) == {
             "id",
@@ -248,7 +262,7 @@ def test_turn_numbers_are_unique_and_exhaust_at_n(settings: Settings) -> None:
         assert state["stage"] == 1
         assert state["numbers"] == {"n": 3, "issued": 3, "available": 0}
         assert state["status"] == "open"
-        assert sum(_remaining(state).values()) == 22
+        assert sum(_remaining(state).values()) == 12
 
         blocked = client.post("/api/v1/snow-globe/turns", headers=DRAW_HEADERS)
         assert blocked.status_code == 409
@@ -321,14 +335,14 @@ def test_prize_selection_keeps_ticket_probabilities(
     app = _app(client)
     with app.state.session_factory() as session:
         for prize in session.scalars(select(SnowGlobePrize)).all():
-            prize.is_active = prize.id in {"plaid", "sweets", "socks"}
+            prize.is_active = prize.id in {"white-branch", "fir-branch", "party-cracker"}
         by_id = {prize.id: prize for prize in session.scalars(select(SnowGlobePrize)).all()}
-        by_id["plaid"].quantity_total = 2
-        by_id["plaid"].quantity_remaining = 2
-        by_id["sweets"].quantity_total = 2
-        by_id["sweets"].quantity_remaining = 2
-        by_id["socks"].quantity_total = 1
-        by_id["socks"].quantity_remaining = 1
+        by_id["white-branch"].quantity_total = 2
+        by_id["white-branch"].quantity_remaining = 2
+        by_id["fir-branch"].quantity_total = 2
+        by_id["fir-branch"].quantity_remaining = 2
+        by_id["party-cracker"].quantity_total = 1
+        by_id["party-cracker"].quantity_remaining = 1
         session.commit()
 
     numbers = iter([1, 2, 3, 4, 5])
@@ -346,7 +360,7 @@ def test_prize_selection_keeps_ticket_probabilities(
 
     monkeypatch.setattr(secrets, "randbelow", fake_randbelow)
 
-    expected = ["plaid", "sweets", "socks", "sweets", "plaid"]
+    expected = ["white-branch", "fir-branch", "party-cracker", "fir-branch", "white-branch"]
     for identifier in expected:
         result = _complete_turn(client)
         assert result["prize"]["id"] == identifier
@@ -354,7 +368,7 @@ def test_prize_selection_keeps_ticket_probabilities(
     assert seen_sums == [5, 4, 3, 2, 1]
     state = client.get("/api/v1/snow-globe").json()
     assert state["status"] == "sold_out"
-    assert state["history"][0]["prize"]["id"] == "plaid"
+    assert state["history"][0]["prize"]["id"] == "white-branch"
     assert sum(_remaining(state).values()) == 0
 
 
@@ -376,10 +390,10 @@ def test_number_and_prize_use_independent_random_choices(
     assert state["stage"] == 2
 
     result = _reveal(client, turn["turn_id"])
-    assert calls == [15, 25]
-    assert result["prize"]["id"] == "game"  # первый доступный приз в порядке каталога
+    assert calls == [15, 15]
+    assert result["prize"]["id"] == "white-branch"  # первый доступный приз в порядке каталога
     _complete_turn(client)
-    assert calls == [15, 25, 14, 24]
+    assert calls == [15, 15, 14, 14]
 
 
 def test_second_stage_uses_turn_source_after_fallback_switch(settings: Settings) -> None:
@@ -614,11 +628,11 @@ def test_restart_restores_mock_stock_but_not_prod_or_mock_catalog_fields(
                     select(SnowGlobePrize).where(SnowGlobePrize.source == "mock")
                 )
             }
-            mock_by_id["game"].quantity_remaining = 0
-            mock_by_id["plaid"].quantity_remaining = 0
-            mock_by_id["plaid"].is_active = False
-            mock_by_id["plaid"].sort_order = 77
-            mock_by_id["plaid"].title = "Пользовательское название"
+            mock_by_id["white-branch"].quantity_remaining = 0
+            mock_by_id["fir-branch"].quantity_remaining = 0
+            mock_by_id["fir-branch"].is_active = False
+            mock_by_id["fir-branch"].sort_order = 77
+            mock_by_id["fir-branch"].title = "Пользовательское название"
             session.commit()
         with _app(client).state.session_factory() as session:
             assert session.scalar(select(func.count()).select_from(SnowGlobeDraw)) == 0
@@ -638,10 +652,10 @@ def test_restart_restores_mock_stock_but_not_prod_or_mock_catalog_fields(
             }
             for identifier, row in mock.items():
                 assert row.quantity_remaining == row.quantity_total == MOCK_QUANTITIES[identifier]
-            assert mock["plaid"].is_active is False
-            assert mock["plaid"].sort_order == 77
-            assert mock["plaid"].title == "Пользовательское название"
-            assert mock["game"].quantity_remaining == 1
+            assert mock["fir-branch"].is_active is False
+            assert mock["fir-branch"].sort_order == 77
+            assert mock["fir-branch"].title == "Пользовательское название"
+            assert mock["white-branch"].quantity_remaining == 1
 
         # Явный mock показывает восстановленный полный тираж, даже если до рестарта был 0.
         with TestClient(create_app(settings)) as mock_client:
@@ -653,7 +667,7 @@ def test_restart_restores_mock_stock_but_not_prod_or_mock_catalog_fields(
             assert _remaining(state) == {
                 identifier: quantity
                 for identifier, quantity in MOCK_QUANTITIES.items()
-                if identifier != "plaid"
+                if identifier != "fir-branch"
             }
             # prod-остаток и здесь не восстановлен
             with _app(mock_client).state.session_factory() as session:
@@ -673,7 +687,7 @@ def test_mock_stock_restores_even_after_sold_out_and_does_not_readd_deleted_row(
                 row.quantity_remaining = 0
             session.execute(
                 delete(SnowGlobePrize).where(
-                    SnowGlobePrize.source == "mock", SnowGlobePrize.id == "ornament"
+                    SnowGlobePrize.source == "mock", SnowGlobePrize.id == "notebook"
                 )
             )
             session.commit()
@@ -683,7 +697,7 @@ def test_mock_stock_restores_even_after_sold_out_and_does_not_readd_deleted_row(
     with TestClient(create_app(settings)) as client:
         state = client.get("/api/v1/snow-globe").json()
         assert state["status"] == "open"
-        assert "ornament" not in [prize["id"] for prize in state["prizes"]]
+        assert "notebook" not in [prize["id"] for prize in state["prizes"]]
         assert all(
             prize["quantity_remaining"] == prize["quantity_total"] for prize in state["prizes"]
         )
@@ -800,5 +814,5 @@ def test_state_get_is_stable_and_does_not_create_turn(client: TestClient) -> Non
     second = client.get("/api/v1/snow-globe").json()
     assert first == second
     assert first["stage"] == 1
-    assert len({prize["id"] for prize in first["prizes"]}) == 8
+    assert len({prize["id"] for prize in first["prizes"]}) == 15
     assert all("prize" not in prize for prize in first["prizes"])

@@ -545,7 +545,7 @@ def test_broken_manifest_does_not_break_contest_listing(settings: Settings) -> N
         assert [item["slug"] for item in response.json()] == ["ti-cozel", "emoji", "music"]
 
 
-def test_repository_manifest_has_nine_filled_questions() -> None:
+def test_repository_manifest_has_thirteen_filled_questions() -> None:
     manifest_path = Path(__file__).resolve().parents[2] / "app" / "contests" / "ti-cozel.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
 
@@ -553,14 +553,14 @@ def test_repository_manifest_has_nine_filled_questions() -> None:
     assert payload["number"] == 1
     assert payload["format"] == "image"
     assert payload["title"] == "Ти – козел. Крылатые фразы."
-    assert payload["subtitle"] == "Отгадать по картинке (9шт)"
+    assert payload["subtitle"] == "Отгадать по картинке (13шт)"
     assert payload["photo_folder"] == "ti-cozel"
-    assert payload["question_count"] == 9
+    assert payload["question_count"] == 13
     assert [item["id"] for item in payload["questions"]] == [
-        f"q{number:02d}" for number in range(1, 10)
+        f"q{number:02d}" for number in range(1, 14)
     ]
     assert [item["file"] for item in payload["questions"]] == [
-        f"{number}.jpg" for number in range(1, 10)
+        f"{number}.jpg" for number in range(1, 14)
     ]
     assert [item["answer"] for item in payload["questions"]] == [
         "Пустить козла в огород",
@@ -572,6 +572,10 @@ def test_repository_manifest_has_nine_filled_questions() -> None:
         "На хромой козе не подъедешь",
         "Любовь зла полюбишь и козла",
         "Не будь козлом отпущения",
+        "Жил был у бабушки серенький козлик",
+        "Забить козла",
+        "Козел безрогий",
+        "Я это не ем, я не козел",
     ]
     assert all(item["answer"].strip() for item in payload["questions"])
     assert all("accepted" not in item for item in payload["questions"])
@@ -591,8 +595,8 @@ def test_repository_contest_is_soon_until_images_are_registered(client: TestClie
     assert summary.number == 1
     assert summary.format == "image"
     assert summary.title == "Ти – козел. Крылатые фразы."
-    assert summary.subtitle == "Отгадать по картинке (9шт)"
-    assert summary.question_count == 9
+    assert summary.subtitle == "Отгадать по картинке (13шт)"
+    assert summary.question_count == 13
     assert summary.status == "soon"
 
     assert client.get("/api/v1/contests/ti-cozel/questions").status_code == 409
@@ -614,27 +618,27 @@ def test_repository_contest_is_soon_until_images_are_registered(client: TestClie
 
 def test_repository_contest_opens_with_committed_images(settings: Settings) -> None:
     images_source = Path(__file__).resolve().parents[2] / "photo" / "ti-cozel"
-    assert sorted(path.name for path in images_source.glob("*.jpg")) == [
-        f"{number}.jpg" for number in range(1, 10)
-    ]
+    assert {path.name for path in images_source.glob("*.jpg")} == {
+        f"{number}.jpg" for number in range(1, 14)
+    }
     shutil.copytree(images_source, settings.upload_photo_dir / "ti-cozel")
 
     with TestClient(create_app(settings)) as client:
         summary = ContestSummary.model_validate(client.get("/api/v1/contests").json()[0])
-        assert summary.question_count == 9
+        assert summary.question_count == 13
         assert summary.status == "open"
 
         questions_response = client.get("/api/v1/contests/ti-cozel/questions")
         assert questions_response.status_code == 200
         questions = [ContestQuestion.model_validate(item) for item in questions_response.json()]
         assert [question.id for question in questions] == [
-            f"q{number:02d}" for number in range(1, 10)
+            f"q{number:02d}" for number in range(1, 14)
         ]
-        assert [question.position for question in questions] == list(range(1, 10))
+        assert [question.position for question in questions] == list(range(1, 14))
         images = [question.image for question in questions if question.image is not None]
-        assert len(images) == 9
+        assert len(images) == 13
         assert [image.filename for image in images] == [
-            f"ti-cozel/{number}.jpg" for number in range(1, 10)
+            f"ti-cozel/{number}.jpg" for number in range(1, 14)
         ]
         for item in questions_response.json():
             assert set(item) == {"id", "position", "image"}
