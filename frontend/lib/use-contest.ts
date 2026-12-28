@@ -20,6 +20,8 @@ interface ContestQuestionRef {
 }
 
 export interface ContestState {
+  /** Прогресс из localStorage уже прочитан после монтирования. */
+  hydrated: boolean;
   solved: Record<string, string>;
   solvedArtists: Record<string, string>;
   values: Record<string, string>;
@@ -194,6 +196,7 @@ export function useContestState(
   };
 
   return {
+    hydrated,
     solved,
     solvedArtists,
     values,

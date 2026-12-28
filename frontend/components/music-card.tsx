@@ -4,7 +4,7 @@ import { type ReactNode, useId } from "react";
 
 import { MusicNoteIcon, SnowflakeIcon } from "@/components/icons";
 import { MediaDate } from "@/components/media-date";
-import { MusicPlayer } from "@/components/music-player";
+import { MusicPlayer, type MusicFragmentDuration } from "@/components/music-player";
 import { mediaUrl, type MediaItem } from "@/lib/api";
 import { formatFileSize } from "@/lib/format";
 
@@ -15,7 +15,11 @@ export interface MusicCardProps {
   caption?: ReactNode;
   showMeta?: boolean;
   className?: string;
-  fragmentDurations?: readonly number[];
+  fragmentDurations?: readonly MusicFragmentDuration[];
+  /** Обратные фрагменты этой (ещё не раскрытой) песни. */
+  reverseFragments?: boolean;
+  /** Счётчик события «песня раскрыта»: смена запускает обычный трек с начала. */
+  normalPlaybackToken?: number;
   /** Пробел управляет основной кнопкой Play/Pause этого плеера (только слайд-шоу конкурса). */
   spaceShortcut?: boolean;
 }
@@ -33,6 +37,8 @@ export function MusicCard({
   showMeta = true,
   className,
   fragmentDurations,
+  reverseFragments = false,
+  normalPlaybackToken = 0,
   spaceShortcut = false,
 }: MusicCardProps) {
   const headingId = useId();
@@ -76,6 +82,8 @@ export function MusicCard({
           title={resolvedTitle}
           className="music-card__player"
           fragmentDurations={fragmentDurations}
+          reverseFragments={reverseFragments}
+          normalPlaybackToken={normalPlaybackToken}
           spaceShortcut={spaceShortcut}
         />
       </div>

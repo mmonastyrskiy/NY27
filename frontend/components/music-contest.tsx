@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
 import { ContestRevealControl } from "@/components/contest-reveal-controls";
@@ -18,7 +18,12 @@ import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
 
 const CONTEST_SLUG = "music";
-const FRAGMENT_DURATIONS = [3, 7, 15] as const;
+// В карточке всегда доступны два варианта: 15 секунд вперёд и 15 секунд
+// наоборот. Cookie и переменные окружения направление не переключают.
+const FRAGMENT_OPTIONS = [
+  { seconds: 15, reverse: false },
+  { seconds: 15, reverse: true },
+];
 const RESET_CONFIRM_MESSAGE =
   "Сбросить прогресс конкурса? Все отгаданные названия песен будут скрыты.";
 
@@ -72,6 +77,7 @@ function MusicContestContent({
   const artistEnrichmentAttemptedRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
   const {
+    hydrated,
     solved,
     solvedArtists,
     values,
@@ -104,6 +110,11 @@ function MusicContestContent({
   });
   const solvedRef = useRef(solved);
   solvedRef.current = solved;
+  // Одноразовый сигнал «песня только что раскрылась» для автозапуска её
+  // обычного полного трека. Храним счётчик по id: он увеличивается только
+  // при переходе «нераскрыта → раскрыта» после успешной проверки/раскрытия.
+  const [normalPlaybackTokens, setNormalPlaybackTokens] = useState<Record<string, number>>({});
+  const revealedIdsRef = useRef<Set<string> | null>(null);
   const { currentIndex, visibleQuestions, goPrevious, goNext } = useContestSlideshow(
     questions,
     slideshow,
@@ -115,6 +126,36 @@ function MusicContestContent({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    // Ждём чтения localStorage: уже отгаданные при загрузке песни не должны
+    // получить автозапуск.
+    if (!hydrated) {
+      return;
+    }
+    const visibleIds = new Set<string>();
+    for (const question of questions) {
+      if (solved[question.id] || revealed[question.id] !== undefined) {
+        visibleIds.add(question.id);
+      }
+    }
+    const previous = revealedIdsRef.current;
+    revealedIdsRef.current = visibleIds;
+    if (previous === null) {
+      return;
+    }
+    const newlyRevealed = Array.from(visibleIds).filter((id) => !previous.has(id));
+    if (newlyRevealed.length === 0) {
+      return;
+    }
+    setNormalPlaybackTokens((current) => {
+      const next = { ...current };
+      for (const questionId of newlyRevealed) {
+        next[questionId] = (next[questionId] ?? 0) + 1;
+      }
+      return next;
+    });
+  }, [hydrated, questions, revealed, solved]);
 
   // Старый прогресс хранит только название. Для уже решённых вопросов без
   // исполнителя один раз берём его из существующего stateless reveal.
@@ -262,8 +303,9 @@ function MusicContestContent({
                     eyebrow="Угадайте песню"
                     showMeta={false}
                     className="music-task__music"
-                    fragmentDurations={FRAGMENT_DURATIONS}
+                    fragmentDurations={FRAGMENT_OPTIONS}
                     spaceShortcut={slideshow}
+                    normalPlaybackToken={normalPlaybackTokens[question.id] ?? 0}
                   />
                 </div>
 
