@@ -6,6 +6,8 @@ export const GLOBE_SNOWFLAKE_CALM_COUNT = 30;
 export const GLOBE_SNOWFLAKE_ACTIVE_COUNT = 60;
 /** Три слоя глубины: дальний, средний и ближний. */
 export const GLOBE_SNOWFLAKE_LAYERS = 3;
+/** Диаметр, для которого заданы базовые радиусы снежинок. */
+const SNOWFLAKE_BASE_SIZE = 340;
 /** Во сколько раз сильнее закручивает вихрь во время анимации покачивания. */
 export const GLOBE_SNOWFLAKE_SWIRL_BOOST = 3.5;
 
@@ -114,6 +116,7 @@ export function createSnowGlobeSnowflakes(
   random: RandomSource = Math.random,
 ): SnowGlobeSnowflake[] {
   const total = Math.max(0, Math.floor(count));
+  const sizeScale = Math.min(width, height) / SNOWFLAKE_BASE_SIZE;
   const flakes: SnowGlobeSnowflake[] = [];
 
   for (let index = 0; index < total; index += 1) {
@@ -122,7 +125,7 @@ export function createSnowGlobeSnowflakes(
     const flake: SnowGlobeSnowflake = {
       x: width / 2,
       y: height / 2,
-      radius: between(random, layer.radiusMin, layer.radiusMax),
+      radius: between(random, layer.radiusMin, layer.radiusMax) * sizeScale,
       opacity: between(random, layer.opacityMin, layer.opacityMax),
       phase: random() * Math.PI * 2,
       depth,

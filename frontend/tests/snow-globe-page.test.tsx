@@ -53,7 +53,11 @@ describe("Маршрут /snow-globe", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Встряхни шар — пройди два этапа" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Настольная игра")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Встряхнуть снежный шар и получить номер" }),
+    ).toBeInTheDocument();
+    // Список призов скрыт: каталог остался только в API, не на странице.
+    expect(screen.queryByText("Настольная игра")).not.toBeInTheDocument();
     expect(screen.queryByText(/слайд-шоу/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /конкурс/i })).not.toBeInTheDocument();
   });

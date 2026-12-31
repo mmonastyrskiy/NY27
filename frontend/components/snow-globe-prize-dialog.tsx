@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 
 import type { SnowGlobePrizeSnapshot } from "@/lib/api";
 
@@ -94,7 +95,11 @@ export function SnowGlobePrizeDialog({ prize, number, onClose }: SnowGlobePrizeD
     };
   }, [onClose]);
 
-  return (
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(
     <div
       className="sg-dialog"
       data-testid="snow-globe-dialog-backdrop"
@@ -117,28 +122,31 @@ export function SnowGlobePrizeDialog({ prize, number, onClose }: SnowGlobePrizeD
         >
           ×
         </button>
-        <h2 id={titleId} className="sg-dialog__title">
-          Ваш подарок
-        </h2>
-        <p className="sg-dialog__number">
-          Ваш номер: <strong>{number}</strong>
-        </p>
-        <div className="sg-dialog__emoji" aria-hidden="true">
-          {prize.emoji}
+        <div className="sg-dialog__content">
+          <h2 id={titleId} className="sg-dialog__title">
+            Ваш подарок
+          </h2>
+          <p className="sg-dialog__number">
+            Ваш номер: <strong>{number}</strong>
+          </p>
+          <div className="sg-dialog__emoji" aria-hidden="true">
+            {prize.emoji}
+          </div>
+          <h3 className="sg-dialog__prize-title">{prize.title}</h3>
+          <p id={descriptionId} className="sg-dialog__description">
+            {prize.description}
+          </p>
+          <button
+            ref={okButtonRef}
+            type="button"
+            className="sg-button sg-button--gold sg-dialog__ok"
+            onClick={onClose}
+          >
+            Отлично!
+          </button>
         </div>
-        <h3 className="sg-dialog__prize-title">{prize.title}</h3>
-        <p id={descriptionId} className="sg-dialog__description">
-          {prize.description}
-        </p>
-        <button
-          ref={okButtonRef}
-          type="button"
-          className="sg-button sg-button--gold sg-dialog__ok"
-          onClick={onClose}
-        >
-          Отлично!
-        </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
