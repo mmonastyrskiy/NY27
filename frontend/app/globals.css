@@ -4759,43 +4759,57 @@ html[data-sidebar="collapsed"] .sidebar__list {
   inset: 0;
   z-index: 1000;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  padding: 20px;
+  padding: 0;
   background: rgba(2, 8, 20, 0.74);
   backdrop-filter: blur(6px);
 }
 
 .sg-dialog__panel {
   position: relative;
-  width: min(100%, 440px);
-  max-height: calc(100vh - 40px);
-  padding: 32px 28px 28px;
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: clamp(24px, 4vw, 56px) clamp(18px, 5vw, 72px);
   overflow: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 24px;
+  border: 0;
+  border-radius: 0;
   background:
     radial-gradient(circle at 50% 0%, rgba(243, 205, 133, 0.14), transparent 55%),
-    var(--surface-2);
-  box-shadow: var(--shadow);
+    linear-gradient(160deg, rgba(15, 32, 57, 0.99), rgba(5, 13, 28, 0.995));
+  box-shadow: none;
   text-align: center;
+}
+
+.sg-dialog__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.4vh, 18px);
+  width: 100%;
+  max-width: 1200px;
+  margin: auto;
 }
 
 .sg-dialog__close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: clamp(12px, 2vw, 24px);
+  right: clamp(12px, 2vw, 24px);
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: clamp(44px, 4vw, 64px);
+  height: clamp(44px, 4vw, 64px);
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
   background: rgba(8, 20, 38, 0.6);
   color: var(--text);
-  font-size: 1.4rem;
+  font-size: clamp(1.6rem, 2.4vw, 2.4rem);
   line-height: 1;
   cursor: pointer;
 }
@@ -4807,39 +4821,47 @@ html[data-sidebar="collapsed"] .sidebar__list {
 }
 
 .sg-dialog__title {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: clamp(0.95rem, 1.5vw, 1.6rem);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .sg-dialog__number {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--frost);
-  font-size: 1rem;
+  font-size: clamp(1.2rem, 2vw, 2.2rem);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
 .sg-dialog__emoji {
-  margin-bottom: 8px;
-  font-size: 4.6rem;
+  font-size: clamp(5rem, 15vw, 13rem);
   line-height: 1.1;
 }
 
 .sg-dialog__prize-title {
-  margin: 0 0 10px;
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: clamp(1.9rem, 4.4vw, 4.5rem);
   line-height: 1.2;
 }
 
 .sg-dialog__description {
-  margin: 0 0 22px;
-  color: var(--muted);
-  line-height: 1.6;
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.15rem, 2.3vw, 2.5rem);
+  line-height: 1.5;
+}
+
+.sg-dialog__ok {
+  min-height: clamp(48px, 4vw, 72px);
+  padding: 12px clamp(26px, 3vw, 48px);
+  margin-top: clamp(8px, 1.6vh, 20px);
+  font-size: clamp(1.05rem, 1.8vw, 1.7rem);
 }
 
 @keyframes sg-float {
