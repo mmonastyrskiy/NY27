@@ -216,6 +216,7 @@ export function SnowGlobeLottery() {
   const [confetti, setConfetti] = useState<ConfettiScene | null>(null);
   const [revealAnimating, setRevealAnimating] = useState(false);
   const [snowWhirlActive, setSnowWhirlActive] = useState(false);
+  const [compactMode, setCompactMode] = useState(false);
 
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
@@ -513,6 +514,7 @@ export function SnowGlobeLottery() {
     }
 
     inFlightRef.current = true;
+    setCompactMode(true);
     const startedAt = Date.now();
     const reducedMotion = prefersReducedMotion();
     const startedFrom = globeState;
@@ -787,6 +789,16 @@ export function SnowGlobeLottery() {
     ? globeState.history.filter((entry) => entry.turn_id !== hiddenHistoryTurnId)
     : [];
 
+  // После первого встряхивания верхний текст скрывается, чтобы шар занимал
+  // всё освободившееся место. Состояние берём и из сервера: после перезагрузки
+  // уже начатая лотерея остаётся в компактном виде.
+  const isCompact =
+    compactMode ||
+    (globeState !== null &&
+      (globeState.stage === 2 ||
+        globeState.numbers.issued > 0 ||
+        globeState.history.length > 0));
+
   let hintText = "Нажмите Пробел, тапните по шару или нажмите кнопку — получите номер.";
   if (status !== "open" || numbersExhausted) {
     hintText = "Сейчас встряхнуть шар нельзя.";
@@ -799,7 +811,10 @@ export function SnowGlobeLottery() {
   }
 
   return (
-    <div className="sg-lottery" aria-busy={loading}>
+    <div
+      className={`sg-lottery${isCompact ? " sg-lottery--compact" : ""}`}
+      aria-busy={loading}
+    >
       <div ref={contentRef} className="sg-lottery__content">
         <header className="sg-lottery__header">
           <p className="sg-lottery__eyebrow">Новогодний снежный шар · семейная лотерея</p>
