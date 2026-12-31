@@ -347,6 +347,25 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.getByText("Свободных номеров: 15 из 15")).toBeInTheDocument();
   });
 
+  it("после первого нажатия включает компактный режим — шар занимает освободившееся место", async () => {
+    vi.useFakeTimers();
+    await renderLoaded();
+    apiMocks.startSnowGlobeTurn.mockResolvedValue(TURN);
+
+    expect(document.querySelector(".sg-lottery")).not.toHaveClass("sg-lottery--compact");
+
+    pressSpace();
+    await flushPromises();
+
+    expect(document.querySelector(".sg-lottery")).toHaveClass("sg-lottery--compact");
+  });
+
+  it("уже начатая лотерея сразу открывается в компактном режиме", async () => {
+    await renderLoaded(makePendingState());
+
+    expect(document.querySelector(".sg-lottery")).toHaveClass("sg-lottery--compact");
+  });
+
   it("этап 1: одно встряхивание расходует один номер, но не приз и не историю", async () => {
     vi.useFakeTimers();
     await renderLoaded();

@@ -4567,6 +4567,32 @@ html[data-sidebar="collapsed"] .sidebar__list {
   animation: sg-reveal-pop var(--sg-reveal-pop-duration, 700ms) ease-out;
 }
 
+/* После первого встряхивания весь верхний текст скрывается, а шар занимает
+   освободившееся место. */
+.sg-lottery--compact .sg-lottery__header,
+.sg-lottery--compact .sg-lottery__demo,
+.sg-lottery--compact .sg-music,
+.sg-lottery--compact .sg-lottery__hint,
+.sg-lottery--compact .sg-lottery__shortcut {
+  display: none;
+}
+
+.sg-lottery--compact .sg-lottery__globe {
+  width: min(92vw, 84vh);
+  width: min(92vw, 84dvh);
+  max-width: 100%;
+}
+
+.sg-lottery--compact .sg-lottery__number {
+  font-size: clamp(8rem, min(38vh, 24vw), 26rem);
+  font-size: clamp(8rem, min(38dvh, 24vw), 26rem);
+}
+
+.sg-lottery--compact .sg-lottery__gift {
+  font-size: clamp(7rem, min(36vh, 22vw), 24rem);
+  font-size: clamp(7rem, min(36dvh, 22vw), 24rem);
+}
+
 .sg-lottery__shake-button {
   min-width: 230px;
 }
