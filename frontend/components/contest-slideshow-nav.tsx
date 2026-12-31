@@ -26,6 +26,7 @@ export function ContestSlideshowNav({
         className="button button--ghost contest-slideshow__button"
         onClick={onPrevious}
         disabled={current <= 0}
+        aria-keyshortcuts="ArrowLeft"
       >
         ← Назад
       </button>
@@ -42,6 +43,7 @@ export function ContestSlideshowNav({
         className="button button--ghost contest-slideshow__button"
         onClick={onNext}
         disabled={current >= total - 1}
+        aria-keyshortcuts="ArrowRight"
       >
         Далее →
       </button>

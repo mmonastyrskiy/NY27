@@ -11,6 +11,7 @@ import { mediaUrl, type ImageContestQuestion } from "@/lib/api";
 import { picturesCountLabel } from "@/lib/contest-text";
 import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
+import { useSlideshowArrows } from "@/lib/use-slideshow-arrows";
 import { useSpaceHotkey } from "@/lib/use-space-hotkey";
 
 const CONTEST_SLUG = "ti-cozel";
@@ -111,6 +112,9 @@ export function TiCozelContest({
     goNext();
     scrollToTasks();
   };
+
+  // Стрелки ←/→ в слайд-шоу переключают задания так же, как кнопки навигации.
+  useSlideshowArrows(slideshow, handlePreviousSlide, handleNextSlide);
 
   return (
     <div className="ti-cozel">
