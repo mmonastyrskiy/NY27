@@ -16,6 +16,7 @@ import {
 import { songsCountLabel } from "@/lib/contest-text";
 import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
+import { useSlideshowArrows } from "@/lib/use-slideshow-arrows";
 
 const CONTEST_SLUG = "music";
 // В карточке всегда доступны два варианта: 15 секунд вперёд и 15 секунд
@@ -223,6 +224,9 @@ function MusicContestContent({
     goNext();
     scrollToTasks();
   };
+
+  // Стрелки ←/→ в слайд-шоу переключают задания так же, как кнопки навигации.
+  useSlideshowArrows(slideshow, handlePreviousSlide, handleNextSlide);
 
   return (
     <div className="music-contest">

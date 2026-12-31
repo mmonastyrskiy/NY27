@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { AnswerRevealDialog } from "@/components/answer-reveal-dialog";
 import { ContestRevealControl } from "@/components/contest-reveal-controls";
 import { ContestSlideshowNav } from "@/components/contest-slideshow-nav";
+import { EmojiLightbox } from "@/components/emoji-lightbox";
+import { HotkeyHint } from "@/components/hotkey-hint";
 import {
   isEmojiContestQuestion,
   type ContestQuestion,
@@ -13,6 +15,8 @@ import {
 import { riddlesCountLabel } from "@/lib/contest-text";
 import { useContestSlideshow } from "@/lib/use-contest-slideshow";
 import { contestRevealStatusId, useContestReveal } from "@/lib/use-contest-reveal";
+import { useSlideshowArrows } from "@/lib/use-slideshow-arrows";
+import { useSpaceHotkey } from "@/lib/use-space-hotkey";
 
 const CONTEST_SLUG = "emoji";
 const RESET_CONFIRM_MESSAGE =
@@ -70,6 +74,17 @@ export function EmojiContest({
     emojiQuestions,
     slideshow,
   );
+  const [activeQuestion, setActiveQuestion] = useState<EmojiContestQuestion | null>(null);
+  const visibleQuestion = visibleQuestions[0] ?? null;
+  const closeActiveQuestion = useCallback(() => setActiveQuestion(null), []);
+
+  // В слайд-шоу Пробел открывает эмодзи текущего задания в полноэкранной
+  // модалке. Если она уже открыта, срабатывает её собственный обработчик.
+  useSpaceHotkey(slideshow && visibleQuestion !== null, () => {
+    if (visibleQuestion) {
+      setActiveQuestion(visibleQuestion);
+    }
+  });
 
   const scrollToTasks = () => {
     taskListRef.current?.scrollIntoView?.({ block: "start" });
@@ -79,6 +94,7 @@ export function EmojiContest({
     if (currentIndex <= 0) {
       return;
     }
+    setActiveQuestion(null);
     cancelReveal();
     goPrevious();
     scrollToTasks();
@@ -88,10 +104,14 @@ export function EmojiContest({
     if (currentIndex >= total - 1) {
       return;
     }
+    setActiveQuestion(null);
     cancelReveal();
     goNext();
     scrollToTasks();
   };
+
+  // Стрелки ←/→ в слайд-шоу переключают задания так же, как кнопки навигации.
+  useSlideshowArrows(slideshow, handlePreviousSlide, handleNextSlide);
 
   return (
     <div className="emoji-contest">
@@ -162,7 +182,19 @@ export function EmojiContest({
                   <span className="contest-task__num" aria-hidden="true">
                     {String(question.position).padStart(2, "0")}
                   </span>
-                  <p className="emoji-task__prompt">{question.emoji}</p>
+                  <button
+                    type="button"
+                    className="emoji-task__prompt-button"
+                    onClick={() => setActiveQuestion(question)}
+                    aria-label={`Увеличить эмодзи задания №${question.position}`}
+                    aria-haspopup="dialog"
+                    aria-keyshortcuts={slideshow ? "Space" : undefined}
+                  >
+                    <span className="emoji-task__prompt">{question.emoji}</span>
+                    <span className="contest-task__zoom" aria-hidden="true">
+                      Увеличить
+                    </span>
+                  </button>
                 </div>
 
                 <div className="contest-task__body">
@@ -257,12 +289,15 @@ export function EmojiContest({
       </ul>
 
       {slideshow ? (
-        <ContestSlideshowNav
-          current={currentIndex}
-          total={total}
-          onPrevious={handlePreviousSlide}
-          onNext={handleNextSlide}
-        />
+        <>
+          <ContestSlideshowNav
+            current={currentIndex}
+            total={total}
+            onPrevious={handlePreviousSlide}
+            onNext={handleNextSlide}
+          />
+          <HotkeyHint className="contest-hotkey-hint">увеличить эмодзи</HotkeyHint>
+        </>
       ) : null}
 
       <div className="contest-reset">
@@ -270,6 +305,14 @@ export function EmojiContest({
           Сбросить прогресс
         </button>
       </div>
+
+      {activeQuestion ? (
+        <EmojiLightbox
+          emoji={activeQuestion.emoji}
+          title={`Эмодзи задания №${activeQuestion.position}`}
+          onClose={closeActiveQuestion}
+        />
+      ) : null}
 
       {confirmQuestion ? (
         <AnswerRevealDialog

@@ -64,10 +64,13 @@ describe("Клиентская часть конкурса «Новогодне�
     expect(screen.getByText("🎭 🌙")).not.toHaveAttribute("aria-hidden");
     expect(screen.getByText("👑 ⏳ 🔄")).toBeInTheDocument();
 
-    // У emoji-конкурса нет картинок, лайтбокса и кнопок увеличения.
+    // Картинок по-прежнему нет — увеличение эмодзи открывает полноэкранную
+    // модалку, как и у картинок в «Ти – козле».
     expect(screen.queryAllByRole("img")).toHaveLength(0);
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Увеличить/ })).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /^Увеличить эмодзи задания №\d+$/ }),
+    ).toHaveLength(17);
 
     expect(screen.getByRole("button", { name: "Сбросить прогресс" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Поздравляем!" })).not.toBeInTheDocument();
