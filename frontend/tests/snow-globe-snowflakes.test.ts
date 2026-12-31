@@ -188,4 +188,13 @@ describe("Снежинки внутри снежного шара", () => {
 
     expect({ x: flake.x, y: flake.y, angle: flake.angle }).toEqual(before);
   });
+
+  it("увеличивает радиусы снежинок пропорционально размеру шара", () => {
+    const base = createSnowGlobeSnowflakes(60, 340, 340, seededRandom(71));
+    const large = createSnowGlobeSnowflakes(60, 680, 680, seededRandom(71));
+
+    for (const [index, flake] of large.entries()) {
+      expect(flake.radius).toBeCloseTo(base[index].radius * 2, 10);
+    }
+  });
 });

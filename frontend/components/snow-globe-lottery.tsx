@@ -979,38 +979,6 @@ export function SnowGlobeLottery() {
                 ) : null}
               </section>
 
-              <section
-                className="sg-lottery__catalog"
-                aria-labelledby="sg-lottery-catalog-title"
-              >
-                <h2 id="sg-lottery-catalog-title" className="sg-lottery__section-title">
-                  Что можно найти в шаре
-                </h2>
-
-                {globeState.prizes.length > 0 ? (
-                  <ul className="sg-lottery__prizes">
-                    {globeState.prizes.map((prize) => (
-                      <li key={prize.id} className="sg-lottery__prize">
-                        <span className="sg-lottery__prize-emoji" aria-hidden="true">
-                          {prize.emoji}
-                        </span>
-                        <span className="sg-lottery__prize-info">
-                          <span className="sg-lottery__prize-title">{prize.title}</span>
-                          <span
-                            className={`sg-lottery__remaining${
-                              prize.quantity_remaining === 0 ? " is-empty" : ""
-                            }`}
-                          >
-                            {prize.quantity_remaining > 0
-                              ? `Осталось: ${prize.quantity_remaining}`
-                              : "Закончился"}
-                          </span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </section>
             </div>
 
             <section className="sg-lottery__history" aria-labelledby="sg-lottery-history-title">

@@ -198,7 +198,7 @@ describe("Компонент «Снежный шар»", () => {
     vi.useRealTimers();
   });
 
-  it("показывает загрузку, затем этап 1, каталог, пустую историю и подсказку Пробела", async () => {
+  it("показывает загрузку, затем этап 1, пустую историю и подсказку Пробела — без списка призов", async () => {
     let resolveFetch: (value: SnowGlobeState) => void = () => undefined;
     apiMocks.fetchSnowGlobeState.mockReturnValue(
       new Promise<SnowGlobeState>((resolve) => {
@@ -219,9 +219,11 @@ describe("Компонент «Снежный шар»", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Встряхни шар — пройди два этапа" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Что можно найти в шаре" })).toBeInTheDocument();
-    expect(screen.getByText("Осталось: 1")).toBeInTheDocument();
-    expect(screen.getByText("Осталось: 2")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Что можно найти в шаре" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Осталось: 1")).not.toBeInTheDocument();
+    expect(document.querySelector(".sg-lottery__prizes")).toBeNull();
     expect(
       screen.getByText("Демо-режим: подарки и описания — моковые данные."),
     ).toBeInTheDocument();
@@ -287,7 +289,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(window.localStorage.length).toBe(0);
   });
 
-  it("при sold_out оставляет список, блокирует шар и кнопку", async () => {
+  it("при sold_out блокирует шар и кнопку", async () => {
     const state = makeState({
       status: "sold_out",
       history: [HISTORY_ENTRY],
@@ -299,7 +301,7 @@ describe("Компонент «Снежный шар»", () => {
     const { container } = await renderLoaded(state);
 
     expect(screen.getByText("Все призы разыграны")).toBeInTheDocument();
-    expect(screen.getAllByText("Закончился")).toHaveLength(2);
+    expect(screen.queryByText("Закончился")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Встряхнуть снежный шар и получить номер" })).toBeDisabled();
     expect(container.querySelector(".sg-lottery__shake-button")).toBeDisabled();
     expect(screen.queryByText(/Горячая клавиша/)).not.toBeInTheDocument();
@@ -342,7 +344,7 @@ describe("Компонент «Снежный шар»", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Сеть недоступна");
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     await flushPromises();
-    expect(screen.getByText("Осталось: 1")).toBeInTheDocument();
+    expect(screen.getByText("Свободных номеров: 15 из 15")).toBeInTheDocument();
   });
 
   it("этап 1: одно встряхивание расходует один номер, но не приз и не историю", async () => {
@@ -777,7 +779,7 @@ describe("Компонент «Снежный шар»", () => {
     await flushPromises();
 
     expect(screen.getByRole("alert")).toHaveTextContent("Запрещено");
-    expect(screen.getByText("Осталось: 1")).toBeInTheDocument();
+    expect(screen.getByText("Свободных номеров: 15 из 15")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     expect(apiMocks.startSnowGlobeTurn).toHaveBeenCalledTimes(2);
